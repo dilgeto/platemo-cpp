@@ -86,9 +86,17 @@ DISCRETE_GRIDS = {
 }
 
 
+class RunFailed(Exception):
+    """The binary did not produce an HV (timeout, crash or unparsable output)."""
+
+
 def run_binary(params: dict, fixed: dict, nhidden: int, seed: int, timeout: int,
                maxfe: int) -> float:
-    """Run the C++ binary for a specific nhidden and return HV (0.0 on failure)."""
+    """Run the C++ binary for a specific nhidden and return HV.
+
+    Raises RunFailed instead of returning a made-up HV, so that Optuna marks the
+    trial as FAIL and the sampler does not learn from it. timeout <= 0 means no limit.
+    """
     cmd = [str(BINARY)]
     for k, v in fixed.items():
         cmd += [f"--{k}", str(v)]
@@ -120,26 +128,22 @@ def run_binary(params: dict, fixed: dict, nhidden: int, seed: int, timeout: int,
             cmd,
             capture_output=True,
             text=True,
-            timeout=timeout,
+            timeout=timeout if timeout > 0 else None,
             env={**os.environ, "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS", "1")},
         )
     except subprocess.TimeoutExpired:
-        print(f"  [TIMEOUT after {timeout}s, nhidden={nhidden}]", file=sys.stderr)
-        return 0.0
-    except Exception as e:
-        print(f"  [ERROR launching binary: {e}]", file=sys.stderr)
-        return 0.0
+        raise RunFailed(f"timeout after {timeout}s, nhidden={nhidden}")
+    except OSError as e:
+        raise RunFailed(f"could not launch binary: {e}")
 
     if result.returncode != 0:
-        print(f"  [binary exit {result.returncode}, nhidden={nhidden}]: {result.stderr[:200]}",
-              file=sys.stderr)
-        return 0.0
+        raise RunFailed(f"binary exit {result.returncode}, nhidden={nhidden}: "
+                        f"{result.stderr[:200]}")
 
     m = re.search(r"HV\s*:\s*([\d.eE+\-]+)", result.stdout)
     if not m:
-        print(f"  [could not parse HV from stdout, nhidden={nhidden}]", file=sys.stderr)
-        print(result.stdout[-400:], file=sys.stderr)
-        return 0.0
+        raise RunFailed(f"could not parse HV from stdout, nhidden={nhidden}: "
+                        f"{result.stdout[-400:]}")
 
     return float(m.group(1))
 
@@ -273,11 +277,13 @@ def main():
                         help="Absolute or relative path to dataset CSVs (default: data)")
     # BO settings
     parser.add_argument("--trials",  type=int, default=50,
-                        help="Number of Optuna trials (default: 50)")
+                        help="Total completed Optuna trials wanted in the study (default: 50)")
     parser.add_argument("--jobs",    type=int, default=1,
                         help="Parallel Optuna workers (default: 1; >1 requires SQLite storage)")
-    parser.add_argument("--timeout", type=int, default=7200,
-                        help="Max seconds per inner MOEA run per nhidden (default: 7200)")
+    parser.add_argument("--timeout", type=int, default=0,
+                        help="Max seconds per inner MOEA run per nhidden, 0 = no limit. "
+                             "A run that exceeds it marks the trial as failed "
+                             "(default: 0)")
     parser.add_argument("--study",   default="snn_bo",
                         help="Optuna study name (default: snn_bo)")
     parser.add_argument("--storage", default="sqlite:///snn_hyperopt.db",
@@ -356,18 +362,34 @@ def main():
     study = optuna.create_study(
         study_name=args.study,
         direction="maximize",
-        sampler=optuna.samplers.TPESampler(seed=42),
         storage=args.storage,
         load_if_exists=True,
     )
+    # --trials is the total for the study: a resumed study only runs what is missing.
+    previous = study.get_trials(deepcopy=False)
+    n_done = sum(t.state == optuna.trial.TrialState.COMPLETE for t in previous)
+    n_left = max(0, args.trials - n_done)
+    # A new study uses seed 42; offsetting it on resume avoids repeating the
+    # random startup proposals of the first launch.
+    study.sampler = optuna.samplers.TPESampler(seed=42 + len(previous))
+    if previous:
+        print(f"Resuming: {n_done} trials completed, {n_left} to go")
 
     objective = build_objective(fixed, NHIDDENS_EVAL, args.timeout,
                                args.maxfe, args.mode)
 
-    study.optimize(objective, n_trials=args.trials, n_jobs=args.jobs,
-                   show_progress_bar=True)
+    study.optimize(objective, n_trials=n_left, n_jobs=args.jobs,
+                   catch=(RunFailed,), show_progress_bar=True)
+
+    states = [t.state for t in study.trials]
+    n_complete = states.count(optuna.trial.TrialState.COMPLETE)
+    n_failed = states.count(optuna.trial.TrialState.FAIL)
 
     print("\n" + "=" * 60)
+    print(f"Trials: {n_complete} completed, {n_failed} failed")
+    if n_complete == 0:
+        print("ERROR: no trial completed; see the failure messages above.", file=sys.stderr)
+        sys.exit(1)
     print("Best trial:")
     bt = study.best_trial
     print(f"  Mean HV = {bt.value:.6f}  (mean across nhiddens={NHIDDENS_EVAL})")

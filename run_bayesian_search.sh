@@ -2,7 +2,7 @@
 # run_bayesian_search.sh
 # Lanza un estudio Optuna independiente por cada combinación (algo × dataset × arquitectura)
 # usando GNU parallel. Cada estudio tiene su propia SQLite DB → sin contención de escritura.
-# Retomar estudios interrumpidos: simplemente volver a ejecutar el script (load_if_exists=True).
+# Retomar estudios interrumpidos: volver a ejecutar con OUTDIR=<carpeta anterior>.
 #
 # Arquitecturas disponibles (solo accuracy — las variantes ROC/AUC fueron excluidas):
 #   1 — Accuracy + 2 output neurons + Poisson encoder + classification (WTA) decoder
@@ -30,13 +30,14 @@ POPSIZE=${POPSIZE:-100}   # tamaño de población MOEA por trial interno
 MAXFE=${MAXFE:-200}       # presupuesto total de evaluaciones de función (mismo valor para todos los nhidden)
 TRIALS=${TRIALS:-1}       # trials Optuna por estudio            (pruebas: 10   | producción: 50)
 MODE=${MODE:-mixed}       # continuous | discrete | mixed
-TIMEOUT=${TIMEOUT:-300}   # segundos máx por trial               (pruebas: 300  | producción: 7200)
+TIMEOUT=${TIMEOUT:-0}     # segundos máx por corrida; 0 = sin límite
 JOBS=${JOBS:-1}           # estudios en paralelo — 1 por combinación
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-3} # threads OpenMP por proceso C++: 8 estudios × 25 = 200 threads totales
 
 # ── Paths ──────────────────────────────────────────────────────────────────
 VENV="${VENV:-$SCRIPT_DIR/../.venv/bin/python}"
-OUTDIR="$SCRIPT_DIR/bo_results/$(date +%Y%m%d_%H%M%S)"
+# Para reanudar, volver a lanzar con el mismo OUTDIR: TRIALS es el total por estudio.
+OUTDIR="${OUTDIR:-$SCRIPT_DIR/bo_results/$(date +%Y%m%d_%H%M%S)}"
 
 mkdir -p "$OUTDIR"
 
@@ -58,7 +59,7 @@ run_one_study() {
         --study     "$study_name"  \
         --storage   "$storage"     \
         --jobs      1              \
-        > "$logfile" 2>&1
+        >> "$logfile" 2>&1
 
     local exit_code=$?
     if [[ $exit_code -eq 0 ]]; then
@@ -77,7 +78,7 @@ NHIDDENS_STR=$("$VENV" -c \
     "import sys; sys.path.insert(0,'$SCRIPT_DIR'); from bayesian_search import NHIDDENS_EVAL; print(*NHIDDENS_EVAL, sep=', ')" \
     2>/dev/null || echo "ver bayesian_search.py")
 
-STUDIES_FILE="$OUTDIR/studies.txt"
+STUDIES_FILE="$OUTDIR/studies_$$.txt"   # por lanzamiento: OUTDIR puede compartirse
 : > "$STUDIES_FILE"
 for a in "${ALGOS[@]}"; do
     for d in "${DATASETS[@]}"; do
@@ -103,7 +104,7 @@ echo ""
 echo "=== Summary ==="
 for logfile in "$OUTDIR"/*.log; do
     study=$(basename "$logfile" .log)
-    best_hv=$(grep -oP '^\s+HV = \K[\d.eE+\-]+' "$logfile" | tail -1)
+    best_hv=$(grep -oP '^\s+Mean HV = \K[\d.eE+\-]+' "$logfile" | tail -1 || true)
     echo "  $study: HV=${best_hv:-N/A}"
 done
 echo ""
