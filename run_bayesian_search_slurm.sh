@@ -24,16 +24,25 @@
 
 set -euo pipefail
 
-# ── Tabla de combinaciones (índice = SLURM_ARRAY_TASK_ID 0-7) ──────────────
-#   Orden: SNSGAII × (ds1,2,3,4) luego MOEACKF × (ds1,2,3,4)
-ALGOS=(
-    SNSGAII SNSGAII SNSGAII SNSGAII
-    MOEACKF MOEACKF MOEACKF MOEACKF
-)
-DATASETS=(
-    1 2 3 4
-    1 2 3 4
-)
+# ── Tabla de combinaciones ─────────────────────────────────────────────────
+# Se arma con las combinaciones habilitadas en algorithms.sh para los algoritmos de
+# ALGOS (por defecto los de la tesis: 2 algoritmos × ds1-4 = 8 tareas, índices 0-7).
+# Para otros algoritmos hay que fijar ALGOS y el tamaño del arreglo al enviar:
+#   ALGOS="SNSGAII MOEACKF TSSPARSEEA PMMOEA DKCA" sbatch --array=0-18 run_bayesian_search_slurm.sh
+# (con esos cinco: 8 + 4 + 4 + 3 = 19 combinaciones; DKCA queda sin ds4).
+# Para ver las combinaciones y el índice final:  ./list_combinations.sh [ALGOS...]
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=algorithms.sh
+source "$SCRIPT_DIR/algorithms.sh"
+ALGO_LIST=${ALGOS:-"SNSGAII MOEACKF"}
+ALGOS=()
+DATASETS=()
+for a in $ALGO_LIST; do
+    for d in 1 2 3 4 5 6; do
+        # El orden de la tesis (ds1-4) se conserva; ds5/ds6 no se buscan.
+        [[ $d -le 4 ]] && algo_supports "$a" "$d" && { ALGOS+=("$a"); DATASETS+=("$d"); }
+    done
+done
 
 # ── Configuración del estudio ──────────────────────────────────────────────
 POPSIZE=100    # debe coincidir con run_bayesian_search.sh
@@ -43,13 +52,16 @@ MODE=discrete
 TIMEOUT=7200
 
 # ── Paths ──────────────────────────────────────────────────────────────────
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUTDIR="$SCRIPT_DIR/bo_results/slurm_${SLURM_ARRAY_JOB_ID:-local}"
 
 mkdir -p "$OUTDIR"
 
 # ── Selección de combinación según índice de tarea ─────────────────────────
 TASK=${SLURM_ARRAY_TASK_ID:-0}
+if [[ $TASK -ge ${#ALGOS[@]} ]]; then
+    echo "Tarea $TASK fuera de rango: hay ${#ALGOS[@]} combinaciones (índices 0-$(( ${#ALGOS[@]} - 1 )))." >&2
+    exit 1
+fi
 ALGO=${ALGOS[$TASK]}
 DS=${DATASETS[$TASK]}
 

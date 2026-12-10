@@ -1,10 +1,10 @@
 #pragma once
 #include "../core/Problem.hpp"
 #include "../utils/Random.hpp"
+#include "SeededSpiking.hpp"
 
 #include "core/network.hpp"
 #include "core/simulator.hpp"
-#include "encoding/poissonEncoder.hpp"
 #include "encoding/ttfsEncoder.hpp"
 
 #include <fstream>
@@ -88,6 +88,11 @@ public:
     int    bootstrapSize    = 50;     // muestras por subconjunto (con reemplazo)
     double bootstrapSizePct = 0.0;    // si > 0, bootstrapSize = round(pct * |trainDataset|); tiene prioridad sobre bootstrapSize
 
+    // Semilla de la aleatoriedad de la SNN (codificador Poisson y desempates).
+    // Cada evaluación usa una semilla derivada de (simSeed, número de evaluación),
+    // así que el resultado no depende del número de hilos.
+    std::uint64_t simSeed = std::random_device{}();
+
     // Training dataset (80%) and test dataset (20%)
     std::vector<std::pair<std::vector<double>, int>> trainDataset;
     std::vector<std::pair<std::vector<double>, int>> testDataset;
@@ -108,6 +113,7 @@ public:
         encoding.assign(D, 1);  // all real
 
         buildPool();
+        nEvaluated = 0;
     }
 
     // Inicialización esparcida: cada peso es uniform(0,1) * Bernoulli(0.5) → ~50% ceros.
@@ -164,6 +170,9 @@ public:
             }
         }
 
+        const std::uint64_t first = nEvaluated;
+        nEvaluated += n;
+
         #pragma omp parallel for schedule(dynamic)
         for (int i = 0; i < n; i++) {
             int tid = omp_get_thread_num();
@@ -178,6 +187,8 @@ public:
             obj(i, 0) = static_cast<double>(nzCount) / D;
 
             sim_pool[tid]->setWeights(weights);
+            std::mt19937 decoderGen;
+            seedEvaluation(enc_pool[tid], decoderGen, first + i);
 
             double f2;
             if (bootstrapEval) {
@@ -196,7 +207,7 @@ public:
                             f2_b = 1.0 - sim_pool[tid]->evaluateAccuracyWithThreshold(
                                      subset, accuracyThreshold);
                     } else {
-                        f2_b = 1.0 - sim_pool[tid]->evaluateAccuracy(subset);
+                        f2_b = 1.0 - accuracy(*sim_pool[tid], subset, decoderGen);
                     }
                     f2_sum += f2_b;
                 }
@@ -209,7 +220,7 @@ public:
                         f2 = 1.0 - sim_pool[tid]->evaluateAccuracyWithThreshold(
                                  trainDataset, accuracyThreshold);
                 } else {
-                    f2 = 1.0 - sim_pool[tid]->evaluateAccuracy(trainDataset);
+                    f2 = 1.0 - accuracy(*sim_pool[tid], trainDataset, decoderGen);
                 }
             }
             obj(i, 1) = f2;
@@ -264,8 +275,10 @@ public:
 
         for (auto& cfg : configs) {
             sim.setWeights(cfg.weights);
+            std::mt19937 decoderGen;
+            seedEvaluation(enc_pool[0], decoderGen, 0);
 
-            double acc = sim.evaluateAccuracy(trainDataset);
+            double acc = accuracy(sim, trainDataset, decoderGen);
 
             // spike diagnostic on first sample
             auto result = sim.simulateEncoded(trainDataset[0].first);
@@ -285,6 +298,28 @@ private:
     // One Network+Simulator per OpenMP thread — built once in buildPool().
     std::vector<std::unique_ptr<Network>>   net_pool;
     std::vector<std::unique_ptr<Simulator>> sim_pool;
+    std::vector<SeededPoissonEncoder*>      enc_pool;  // propiedad de cada Simulator (nullptr con TTFS)
+    std::uint64_t nEvaluated = 0;                      // soluciones evaluadas desde Setting()
+
+    // Siembra el codificador y el desempate para la evaluación número `index`.
+    void seedEvaluation(SeededPoissonEncoder* enc, std::mt19937& decoderGen,
+                        std::uint64_t index) const {
+        if (enc) enc->seed(mixSeed(simSeed, 2 * index));
+        decoderGen.seed(mixSeed(simSeed, 2 * index + 1));
+    }
+
+    // Igual que Simulator::evaluateAccuracy, con desempate reproducible.
+    static double accuracy(Simulator& sim,
+                           const std::vector<std::pair<std::vector<double>, int>>& data,
+                           std::mt19937& decoderGen) {
+        if (data.empty()) return 0.0;
+        int correct = 0;
+        for (const auto& [input, label] : data) {
+            const auto result = sim.simulateEncoded(input);
+            if (predictClassSeeded(result.output_spike_times, decoderGen) == label) correct++;
+        }
+        return static_cast<double>(correct) / static_cast<double>(data.size());
+    }
 
     // Lee el CSV del dataset, normaliza con min-max a [0,1] (requerido por PoissonEncoder),
     // construye etiquetas 0-indexadas, divide 80% train / 20% test,
@@ -387,7 +422,9 @@ public:
     // Configuración de simulación: dt=1ms, encoding_duration=50ms, evaluation_duration=100ms.
     // Encoder: PoissonEncoder con max 100 Hz.
     // Retorna: par (Network*, Simulator*) envueltos en unique_ptr.
-    std::pair<std::unique_ptr<Network>, std::unique_ptr<Simulator>> makeNetSim() {
+    // encOut: si no es nulo, recibe el codificador Poisson creado (nullptr con TTFS).
+    std::pair<std::unique_ptr<Network>, std::unique_ptr<Simulator>> makeNetSim(
+        SeededPoissonEncoder** encOut = nullptr) {
         SimulationConfig cfg;
         cfg.dt                  = dt;
         cfg.encoding_duration   = encoding_duration;
@@ -421,10 +458,13 @@ public:
         }
 
         auto s = std::make_unique<Simulator>(n.get(), cfg);
+        if (encOut) *encOut = nullptr;
         if (encoderType == EncoderType::TTFS) {
             s->setEncoder(std::make_unique<TTFSEncoder>(TTFSEncoder::Mapping::LINEAR));
         } else {
-            s->setEncoder(std::make_unique<PoissonEncoder>(max_rate, true, refractory_period));
+            auto enc = std::make_unique<SeededPoissonEncoder>(max_rate, true, refractory_period);
+            if (encOut) *encOut = enc.get();
+            s->setEncoder(std::move(enc));
         }
         return {std::move(n), std::move(s)};
     }
@@ -436,8 +476,9 @@ public:
         int nThreads = omp_get_max_threads();
         net_pool.resize(nThreads);
         sim_pool.resize(nThreads);
+        enc_pool.assign(nThreads, nullptr);
         for (int t = 0; t < nThreads; t++) {
-            auto [n, s] = makeNetSim();
+            auto [n, s] = makeNetSim(&enc_pool[t]);
             net_pool[t] = std::move(n);
             sim_pool[t] = std::move(s);
         }

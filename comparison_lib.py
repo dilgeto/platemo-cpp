@@ -18,8 +18,49 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-ALGOS = ("moeackf", "snsgaii")
-ALGO_LABELS = {"moeackf": "MOEACKF", "snsgaii": "SNSGAII"}
+# Nombre de carpeta/archivo (minúsculas) -> nombre usado en --algo y en los archivos de resultados.
+ALGO_LABELS = {
+    "moeackf": "MOEACKF", "snsgaii": "SNSGAII",
+    "tssparseea": "TSSPARSEEA", "pmmoea": "PMMOEA", "dkca": "DKCA",
+    "secso": "SECSO", "slmea": "SLMEA",
+}
+DEFAULT_PAIR = ("moeackf", "snsgaii")
+# Par de algoritmos que comparan los scripts compare_*.py. Por defecto, el de la tesis;
+# se cambia con use_pair() (los scripts lo llaman con --algo-a / --algo-b).
+ALGOS = DEFAULT_PAIR
+
+
+def use_pair(algo_a: str, algo_b: str) -> None:
+    """Fija el par de algoritmos a comparar (claves de ALGO_LABELS, en minúsculas)."""
+    global ALGOS
+    for a in (algo_a, algo_b):
+        if a not in ALGO_LABELS:
+            raise SystemExit(f"Algoritmo desconocido: {a!r}. Opciones: {', '.join(ALGO_LABELS)}")
+    if algo_a == algo_b:
+        raise SystemExit("--algo-a y --algo-b deben ser distintos")
+    ALGOS = (algo_a, algo_b)
+
+
+def add_pair_args(parser) -> None:
+    """Agrega --algo-a / --algo-b a un ArgumentParser."""
+    parser.add_argument("--algo-a", default=DEFAULT_PAIR[0], choices=sorted(ALGO_LABELS),
+                        help=f"Primer algoritmo a comparar (default: {DEFAULT_PAIR[0]})")
+    parser.add_argument("--algo-b", default=DEFAULT_PAIR[1], choices=sorted(ALGO_LABELS),
+                        help=f"Segundo algoritmo a comparar (default: {DEFAULT_PAIR[1]})")
+
+
+def apply_pair_args(args) -> None:
+    use_pair(args.algo_a, args.algo_b)
+
+
+def pair_title() -> str:
+    """'A vs B' con las etiquetas del par activo."""
+    return f"{ALGO_LABELS[ALGOS[0]]} vs {ALGO_LABELS[ALGOS[1]]}"
+
+
+def pair_pattern_text(suffix: str = "") -> str:
+    """Texto 'ds{N}_a{suffix} / ds{N}_b{suffix}' para mensajes de error."""
+    return f"ds{{N}}_{ALGOS[0]}{suffix} / ds{{N}}_{ALGOS[1]}{suffix}"
 DS_NAMES = {1: "Statlog Australian", 2: "Climate", 3: "German", 4: "Sonar", 5: "Iris", 6: "Wine"}
 BASE_SEED = 100
 
@@ -29,19 +70,21 @@ BASE_SEED = 100
 # ---------------------------------------------------------------------------
 
 def discover_datasets(results_dir: Path, suffix: str = "") -> list[int]:
-    """Números de dataset con resultados de ambos algoritmos bajo `results_dir`.
+    """Números de dataset con resultados de ambos algoritmos del par activo bajo `results_dir`.
+    Un dataset en que uno de los dos no corrió (p. ej. DKCA en ds4) simplemente no aparece.
 
     `suffix` se adapta a la convención de nombre de cada fuente: "" (normal_results,
     ds1_moeackf), "_bs" (bootstrap_results), "_matlab" (MATLAB_RESULTS), "_time" (time_experiments).
     """
-    pattern = re.compile(rf"^ds(\d+)_moeackf{re.escape(suffix)}$")
+    a, b = ALGOS
+    pattern = re.compile(rf"^ds(\d+)_{a}{re.escape(suffix)}$")
     found = []
-    for d in sorted(results_dir.glob(f"ds*_moeackf{suffix}")):
+    for d in sorted(results_dir.glob(f"ds*_{a}{suffix}")):
         m = pattern.match(d.name)
         if not m:
             continue
         ds = int(m.group(1))
-        if (results_dir / f"ds{ds}_snsgaii{suffix}").exists():
+        if (results_dir / f"ds{ds}_{b}{suffix}").exists():
             found.append(ds)
     return found
 

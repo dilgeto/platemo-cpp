@@ -1,0 +1,25 @@
+# algorithms.sh — fuente única de qué algoritmos están habilitados en las pruebas del repo
+# y en qué datasets de entrenamiento de redes (NN1-NN4 de PlatEMO = ds1-ds4 aquí).
+# Lo leen run_experiments.sh, run_bayesian_search.sh y run_bayesian_search_slurm.sh.
+#
+# Para habilitar un algoritmo, o un dataset para él, edita solo este archivo.
+# Un algoritmo con lista vacía está portado y funciona con --algo, pero queda
+# fuera de los scripts de lanzamiento.
+#
+#   ds1 Statlog Australian | ds2 Climate | ds3 Statlog German | ds4 Sonar
+#   ds5 Iris | ds6 Wine (solo los usan los algoritmos de la tesis)
+
+declare -A ALGO_DATASETS=(
+    [MOEACKF]="1 2 3 4 5 6"
+    [SNSGAII]="1 2 3 4 5 6"
+    [TSSPARSEEA]="1 2 3 4"
+    [PMMOEA]="1 2 3 4"
+    [DKCA]="1 2 3"        # sin ds4 (Sonar)
+    [SECSO]=""            # portado, sin habilitar en las pruebas
+    [SLMEA]=""            # portado, sin habilitar en las pruebas
+)
+
+# algo_supports <ALGO> <dataset>: éxito si el algoritmo está habilitado para ese dataset.
+algo_supports() {
+    [[ " ${ALGO_DATASETS[$1]:-} " == *" $2 "* ]]
+}

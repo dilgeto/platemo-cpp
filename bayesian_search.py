@@ -259,7 +259,8 @@ def main():
     )
     # Fixed MOEA settings (not tuned by BO) — architecture is a trial hyperparameter
     parser.add_argument("--algo",    default="SNSGAII",
-                        help="Algorithm: SNSGAII or MOEACKF (default: SNSGAII)")
+                        help="Algorithm: SNSGAII, MOEACKF, PMMOEA, SECSO, SLMEA, "
+                             "TSSPARSEEA or DKCA (default: SNSGAII)")
     parser.add_argument("--dataset", type=int, default=1,
                         help="Dataset 1-4 (default: 1)")
     parser.add_argument("--popsize",    type=int, default=50,

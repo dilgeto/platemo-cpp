@@ -1,5 +1,5 @@
 /*
- * Mide el costo puro del algoritmo evolutivo (MOEACKF / SNSGAII), separado del
+ * Mide el costo puro del algoritmo evolutivo (MOEACKF, SNSGAII y los demás), separado del
  * costo de evaluar la SNN: usa un Problem con el mismo D que un caso real de
  * SparseSNN pero con CalObj trivial (sin simulación), corriendo una corrida
  * completa (N, maxFE) igual a la real.
@@ -11,10 +11,16 @@
 #include "../include/core/Problem.hpp"
 #include "../include/algorithms/moeackf/MOEACKF.hpp"
 #include "../include/algorithms/snsgaii/SNSGAII.hpp"
+#include "../include/algorithms/pmmoea/PMMOEA.hpp"
+#include "../include/algorithms/secso/SECSO.hpp"
+#include "../include/algorithms/slmea/SLMEA.hpp"
+#include "../include/algorithms/tssparseea/TSSparseEA.hpp"
+#include "../include/algorithms/dkca/DKCA.hpp"
 
 #include <chrono>
 #include <iostream>
 #include <string>
+#include <vector>
 
 // Problem de costo trivial: mismo D/M que un SparseSNN real, pero CalObj es
 // una función esfera (sin simulación), para aislar el overhead del MOEA en sí
@@ -54,37 +60,37 @@ public:
 
 int main(int argc, char** argv) {
     if (argc < 4) {
-        std::cerr << "Uso: " << argv[0] << " <D> <N> <maxFE>\n";
+        std::cerr << "Uso: " << argv[0] << " <D> <N> <maxFE> [ALGO...]\n"
+                  << "ALGO: MOEACKF SNSGAII PMMOEA SECSO SLMEA TSSPARSEEA DKCA "
+                     "(por defecto MOEACKF SNSGAII)\n";
         return 1;
     }
     int D     = std::stoi(argv[1]);
     int N     = std::stoi(argv[2]);
     int maxFE = std::stoi(argv[3]);
 
-    {
+    std::vector<std::string> algos;
+    for (int i = 4; i < argc; i++) algos.push_back(argv[i]);
+    if (algos.empty()) algos = {"MOEACKF", "SNSGAII"};
+
+    for (const auto& algo : algos) {
         DummyFastProblem prob(D);
         prob.N = N;
         prob.maxFE = maxFE;
         prob.init();
 
         auto t0 = std::chrono::high_resolution_clock::now();
-        Population finalPop = MOEACKF(prob, false, AlgoConfig{});
+        if      (algo == "MOEACKF")    MOEACKF(prob, false, AlgoConfig{});
+        else if (algo == "SNSGAII")    SNSGAII(prob, false, AlgoConfig{});
+        else if (algo == "PMMOEA")     PMMOEA(prob, false, AlgoConfig{});
+        else if (algo == "SECSO")      SECSO(prob, false, AlgoConfig{});
+        else if (algo == "SLMEA")      SLMEA(prob, false, AlgoConfig{});
+        else if (algo == "TSSPARSEEA") TSSPARSEEA(prob, false, AlgoConfig{});
+        else if (algo == "DKCA")       DKCA(prob, false, AlgoConfig{});
+        else { std::cerr << "Algoritmo desconocido: " << algo << "\n"; return 1; }
         auto t1 = std::chrono::high_resolution_clock::now();
         double total_s = std::chrono::duration<double>(t1 - t0).count();
-        std::cout << "MOEA MOEACKF " << D << " " << N << " " << maxFE << " "
-                  << total_s << " " << prob.FE << "\n";
-    }
-    {
-        DummyFastProblem prob(D);
-        prob.N = N;
-        prob.maxFE = maxFE;
-        prob.init();
-
-        auto t0 = std::chrono::high_resolution_clock::now();
-        Population finalPop = SNSGAII(prob, false, AlgoConfig{});
-        auto t1 = std::chrono::high_resolution_clock::now();
-        double total_s = std::chrono::duration<double>(t1 - t0).count();
-        std::cout << "MOEA SNSGAII " << D << " " << N << " " << maxFE << " "
+        std::cout << "MOEA " << algo << " " << D << " " << N << " " << maxFE << " "
                   << total_s << " " << prob.FE << "\n";
     }
 

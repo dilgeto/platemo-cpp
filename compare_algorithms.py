@@ -25,6 +25,7 @@ Usage:
     python compare_algorithms.py                       # results/normal_results (default)
     python compare_algorithms.py --results-dir results/normal_results
     python compare_algorithms.py --alpha 0.05
+    python compare_algorithms.py --algo-a tssparseea --algo-b snsgaii --out comparison/hv_tssparseea
     python compare_algorithms.py --out comparison/hv
 """
 
@@ -37,10 +38,11 @@ import comparison_lib as lib
 
 
 def compare_dataset(results_dir: Path, ds: int, alpha: float) -> dict:
-    a = lib.load_results_csv(results_dir, ds, "moeackf", columns=("seed", "hv"))
-    b = lib.load_results_csv(results_dir, ds, "snsgaii", columns=("seed", "hv"))
-    x, y, common = lib.align_by_seed(a, b, "hv", label_x="moeackf", label_y="snsgaii")
-    result = lib.paired_comparison(x, y, lib.ALGO_LABELS["moeackf"], lib.ALGO_LABELS["snsgaii"], alpha)
+    ka, kb = lib.ALGOS
+    a = lib.load_results_csv(results_dir, ds, ka, columns=("seed", "hv"))
+    b = lib.load_results_csv(results_dir, ds, kb, columns=("seed", "hv"))
+    x, y, common = lib.align_by_seed(a, b, "hv", label_x=ka, label_y=kb)
+    result = lib.paired_comparison(x, y, lib.ALGO_LABELS[ka], lib.ALGO_LABELS[kb], alpha)
     result["dataset"] = ds
     return result
 
@@ -68,13 +70,15 @@ def main():
     parser.add_argument("--alpha", type=float, default=0.05, help="Umbral de significancia (default: 0.05)")
     parser.add_argument("--out", type=Path, default=Path("comparison/hv"),
                          help="Directorio de salida para tablas (default: comparison/hv)")
+    lib.add_pair_args(parser)
     args = parser.parse_args()
+    lib.apply_pair_args(args)
 
     args.out.mkdir(parents=True, exist_ok=True)
 
     datasets = lib.discover_datasets(args.results_dir)
     if not datasets:
-        print(f"No se encontraron pares ds{{N}}_moeackf / ds{{N}}_snsgaii en {args.results_dir}")
+        print(f"No se encontraron pares {lib.pair_pattern_text()} en {args.results_dir}")
         return
 
     print(f"Datasets encontrados: {datasets}")
@@ -82,7 +86,7 @@ def main():
           "(limitación estructural, ver docs/metodologia_comparacion.md).\n")
 
     summary_sections = [
-        "# Comparación MOEACKF vs SNSGAII — HV, resumen por dataset\n",
+        f"# Comparación {lib.pair_title()} — HV, resumen por dataset\n",
         "Prueba: Wilcoxon signed-rank pareado por seed sobre HV. "
         "Cada dataset se analiza por separado (no se combinan en un mismo test), "
         "según lo indicado en docs/metodologia_comparacion.md.\n",

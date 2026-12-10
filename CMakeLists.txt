@@ -44,3 +44,8 @@ add_executable(moea_overhead_bench tools/moea_overhead_bench.cpp)
 target_include_directories(moea_overhead_bench PRIVATE include ${SNN_ROOT}/include)
 target_link_libraries(moea_overhead_bench PRIVATE Eigen3::Eigen OpenMP::OpenMP_CXX)
 target_compile_options(moea_overhead_bench PRIVATE -O2 -Wall)
+
+add_executable(smop_bench tools/smop_bench.cpp)
+target_include_directories(smop_bench PRIVATE include)
+target_link_libraries(smop_bench PRIVATE Eigen3::Eigen)
+target_compile_options(smop_bench PRIVATE -O2 -Wall)

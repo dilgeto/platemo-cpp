@@ -5,10 +5,14 @@
 #include "problems/SparseSNN.hpp"
 #include "algorithms/moeackf/MOEACKF.hpp"
 #include "algorithms/snsgaii/SNSGAII.hpp"
+#include "algorithms/pmmoea/PMMOEA.hpp"
+#include "algorithms/secso/SECSO.hpp"
+#include "algorithms/slmea/SLMEA.hpp"
+#include "algorithms/tssparseea/TSSparseEA.hpp"
+#include "algorithms/dkca/DKCA.hpp"
 #include "metrics/HV.hpp"
 #include "utils/Random.hpp"
 #include "utils/NDSort.hpp"
-#include "encoding/poissonEncoder.hpp"
 #include "encoding/ttfsEncoder.hpp"
 
 #include <iostream>
@@ -67,7 +71,8 @@ struct RunConfig {
 void printHelp(const char* prog) {
     std::cout << "Usage: " << prog << " [options]\n"
               << "Options:\n"
-              << "  --algo      <MOEACKF|SNSGAII>  Algorithm (default: MOEACKF)\n"
+              << "  --algo      <name>             MOEACKF (default), SNSGAII, PMMOEA, SECSO,\n"
+              << "                                 SLMEA, TSSPARSEEA or DKCA\n"
               << "  --problem   <SparseNN|SparseSNN> Problem (default: SparseNN)\n"
               << "  --dataset   <1-6>              Dataset number (default: 1)\n"
               << "  --nhidden   <int>              Hidden layer size (default: 20)\n"
@@ -83,7 +88,8 @@ void printHelp(const char* prog) {
               << "  --wscale    <float>            Weight scale factor applied at evaluation (default: 1.0)\n"
               << "  --sanity-check                 Evaluate extreme weight configs and exit (no GA run)\n"
               << "  --verbose                      Print per-generation progress\n"
-              << "\nMOEA operator hyperparameters:\n"
+              << "\nMOEA operator hyperparameters (SECSO uses none; the new algorithms\n"
+              << "use only disC, disM and proM, on the real-valued part):\n"
               << "  --disC      <float>            SBX distribution index (default: 20.0)\n"
               << "  --disM      <float>            Polynomial mutation distribution index (default: 20.0)\n"
               << "  --proM      <float>            Polynomial mutation probability multiplier (default: 1.0)\n"
@@ -192,7 +198,8 @@ void exportSpikeCountsCSV(
     Population best = getBest(pop);
     if (best.empty()) { std::cerr << "No feasible solutions for spikes export.\n"; return; }
 
-    auto [n, s] = prob.makeNetSim();
+    SeededPoissonEncoder* enc = nullptr;
+    auto [n, s] = prob.makeNetSim(&enc);
 
     std::ofstream f(fname);
     if (!f.is_open()) { std::cerr << "Cannot open " << fname << "\n"; return; }
@@ -208,6 +215,7 @@ void exportSpikeCountsCSV(
         for (int j = 0; j < prob.D; j++)
             weights[j] = sol.dec(j) * rcfg.wScale;
         s->setWeights(weights);
+        if (enc) enc->seed(mixSeed(prob.simSeed, solId));
 
         auto counts = s->collectSpikeCounts(prob.testDataset);
         for (size_t i = 0; i < counts.size(); ++i) {
@@ -360,6 +368,7 @@ int main(int argc, char* argv[]) {
             auto p = std::make_unique<SparseSNN>(cfg.dataNo, cfg.nHidden, cfg.dataPath);
             p->N                  = cfg.N;
             p->maxFE              = cfg.maxFE;
+            p->simSeed            = runSeed;
             p->wScale             = cfg.wScale;
             p->dt                 = cfg.dt;
             p->encoding_duration  = cfg.encoding_duration;
@@ -418,7 +427,7 @@ int main(int argc, char* argv[]) {
                 if (!f.is_open()) return;
                 f.seekp(0, std::ios::end);
                 if (f.tellp() == 0)
-                    f << "algo,problem,dataset,nhidden,popsize,maxfe,run,seed,generation,hv\n";
+                    f << "algo,problem,dataset,nhidden,popsize,maxfe,run,seed,generation,hv,fe,evals\n";
                 f << cfg.algorithm << ","
                   << cfg.problem   << ","
                   << cfg.dataNo    << ","
@@ -428,7 +437,9 @@ int main(int argc, char* argv[]) {
                   << (run + 1)     << ","
                   << runSeed       << ","
                   << gen           << ","
-                  << std::fixed << std::setprecision(6) << hv << "\n";
+                  << std::fixed << std::setprecision(6) << hv << ","
+                  << prob.FE    << ","
+                  << prob.evalCount << "\n";
             };
         }
 
@@ -440,6 +451,16 @@ int main(int argc, char* argv[]) {
             finalPop = MOEACKF(prob, cfg.verbose, cfg.acfg);
         } else if (cfg.algorithm == "SNSGAII") {
             finalPop = SNSGAII(prob, cfg.verbose, cfg.acfg);
+        } else if (cfg.algorithm == "PMMOEA") {
+            finalPop = PMMOEA(prob, cfg.verbose, cfg.acfg);
+        } else if (cfg.algorithm == "SECSO") {
+            finalPop = SECSO(prob, cfg.verbose, cfg.acfg);
+        } else if (cfg.algorithm == "SLMEA") {
+            finalPop = SLMEA(prob, cfg.verbose, cfg.acfg);
+        } else if (cfg.algorithm == "TSSPARSEEA") {
+            finalPop = TSSPARSEEA(prob, cfg.verbose, cfg.acfg);
+        } else if (cfg.algorithm == "DKCA") {
+            finalPop = DKCA(prob, cfg.verbose, cfg.acfg);
         } else {
             std::cerr << "Unknown algorithm: " << cfg.algorithm << "\n";
             return 1;
@@ -459,7 +480,7 @@ int main(int argc, char* argv[]) {
             if (csvf.is_open()) {
                 csvf.seekp(0, std::ios::end);
                 if (csvf.tellp() == 0)
-                    csvf << "algo,problem,dataset,nhidden,popsize,maxfe,run,seed,hv,time_s\n";
+                    csvf << "algo,problem,dataset,nhidden,popsize,maxfe,run,seed,hv,time_s,fe_used,evals\n";
                 csvf << cfg.algorithm << ","
                      << cfg.problem   << ","
                      << cfg.dataNo    << ","
@@ -469,13 +490,16 @@ int main(int argc, char* argv[]) {
                      << (run + 1)     << ","
                      << runSeed       << ","
                      << std::fixed << std::setprecision(6) << hvScore << ","
-                     << std::setprecision(4) << elapsed    << "\n";
+                     << std::setprecision(4) << elapsed    << ","
+                     << prob.FE       << ","
+                     << prob.evalCount << "\n";
             }
         }
 
         // Report results
         std::cout << std::fixed << std::setprecision(6);
         std::cout << "  FE used : " << prob.FE << "\n"
+                  << "  Evals   : " << prob.evalCount << "\n"
                   << "  Time    : " << std::setprecision(2) << elapsed << " s\n"
                   << "  HV      : " << std::setprecision(6) << hvScore  << "\n";
 

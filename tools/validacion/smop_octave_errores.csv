@@ -1,0 +1,13 @@
+ERR,SLMEA,2,100,6,conversion of -nan to int64_t value failed
+ERR,SLMEA,2,100,7,conversion of -nan to int64_t value failed
+ERR,SLMEA,7,100,7,conversion of -nan to int64_t value failed
+ERR,SLMEA,2,100,8,conversion of -nan to int64_t value failed
+ERR,SLMEA,7,100,8,conversion of -nan to int64_t value failed
+ERR,SLMEA,7,100,9,conversion of -nan to int64_t value failed
+ERR,SLMEA,2,100,11,conversion of -nan to int64_t value failed
+ERR,SLMEA,2,100,12,conversion of -nan to int64_t value failed
+ERR,SLMEA,3,100,13,conversion of -nan to int64_t value failed
+ERR,SLMEA,2,100,14,conversion of -nan to int64_t value failed
+ERR,SLMEA,7,100,14,conversion of -nan to int64_t value failed
+ERR,SLMEA,2,100,4,conversion of -nan to int64_t value failed
+ERR,SLMEA,2,100,5,conversion of -nan to int64_t value failed

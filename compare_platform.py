@@ -70,12 +70,14 @@ def main():
     parser.add_argument("--matlab-dir", type=Path, default=Path("results/MATLAB_RESULTS"))
     parser.add_argument("--alpha", type=float, default=0.05)
     parser.add_argument("--out", type=Path, default=Path("comparison/platform"))
+    lib.add_pair_args(parser)
     args = parser.parse_args()
+    lib.apply_pair_args(args)
     args.out.mkdir(parents=True, exist_ok=True)
 
     datasets = lib.discover_datasets(args.matlab_dir, suffix="_matlab")
     if not datasets:
-        print(f"No se encontraron pares ds{{N}}_moeackf_matlab / ds{{N}}_snsgaii_matlab en {args.matlab_dir}")
+        print(f"No se encontraron pares {lib.pair_pattern_text('_matlab')} en {args.matlab_dir}")
         return
 
     summary_parts = ["# Plataforma: SNN (C++) vs. ANN (MATLAB/PlatEMO original)\n",

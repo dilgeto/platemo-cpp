@@ -30,7 +30,7 @@ import comparison_lib as lib
 
 def plot_convergence_curve(results_dir: Path, ds: int, out_dir: Path) -> None:
     fig, ax = plt.subplots(figsize=(7, 5))
-    colors = {"moeackf": "tab:blue", "snsgaii": "tab:orange"}
+    colors = dict(zip(lib.ALGOS, ("tab:blue", "tab:orange")))
     for algo in lib.ALGOS:
         conv = pd.read_csv(lib.combo_dir(results_dir, ds, algo) / "convergence.csv")
         conv = lib.approximate_fe(conv)
@@ -70,20 +70,19 @@ def analyze_convergence_speed(results_dir: Path, ds: int, alpha: float) -> tuple
             })
         speeds[algo] = pd.DataFrame(rows)
 
-    label_a, label_b = lib.ALGO_LABELS["moeackf"], lib.ALGO_LABELS["snsgaii"]
+    ka, kb = lib.ALGOS
+    label_a, label_b = lib.ALGO_LABELS[ka], lib.ALGO_LABELS[kb]
     md = ["### Velocidad de convergencia\n"]
     csv_rows: list[dict] = []
 
-    x, y, _ = lib.align_by_seed(speeds["moeackf"], speeds["snsgaii"], "fe95",
-                                 label_x="moeackf", label_y="snsgaii")
+    x, y, _ = lib.align_by_seed(speeds[ka], speeds[kb], "fe95", label_x=ka, label_y=kb)
     res95 = lib.paired_comparison(x, y, label_a, label_b, alpha)
     md.append("**FE hasta 95% del HV final (indicador principal, entra en la corrección "
                "Holm-Bonferroni de la familia `principal_snn`):**\n")
     md.append(lib.render_comparison_markdown(res95, "FE hasta 95% del HV final"))
     csv_rows.extend(lib.render_comparison_csv_row(res95, ds, "convergence_speed", "fe95"))
 
-    x90, y90, _ = lib.align_by_seed(speeds["moeackf"], speeds["snsgaii"], "fe90",
-                                     label_x="moeackf", label_y="snsgaii")
+    x90, y90, _ = lib.align_by_seed(speeds[ka], speeds[kb], "fe90", label_x=ka, label_y=kb)
     res90 = lib.paired_comparison(x90, y90, label_a, label_b, alpha)
     md.append("\n**FE hasta 90% del HV final (chequeo de sensibilidad; no se corrige aparte "
                "por su redundancia con el de 95% -- misma trayectoria, mismo run):**\n")
@@ -99,15 +98,17 @@ def main():
     parser.add_argument("--results-dir", type=Path, default=Path("results/normal_results"))
     parser.add_argument("--alpha", type=float, default=0.05)
     parser.add_argument("--out", type=Path, default=Path("comparison/convergence"))
+    lib.add_pair_args(parser)
     args = parser.parse_args()
+    lib.apply_pair_args(args)
     args.out.mkdir(parents=True, exist_ok=True)
 
     datasets = lib.discover_datasets(args.results_dir)
     if not datasets:
-        print(f"No se encontraron pares ds{{N}}_moeackf / ds{{N}}_snsgaii en {args.results_dir}")
+        print(f"No se encontraron pares {lib.pair_pattern_text()} en {args.results_dir}")
         return
 
-    summary_parts = ["# Convergencia — MOEACKF vs SNSGAII (normal_results)\n"]
+    summary_parts = [f"# Convergencia — {lib.pair_title()} (normal_results)\n"]
     all_rows = []
 
     for ds in datasets:

@@ -25,10 +25,11 @@ import comparison_lib as lib
 
 
 def compare_dataset_time(results_dir: Path, ds: int, alpha: float) -> dict:
-    a = lib.load_results_csv(results_dir, ds, "moeackf", suffix="_time", columns=("seed", "time_s"))
-    b = lib.load_results_csv(results_dir, ds, "snsgaii", suffix="_time", columns=("seed", "time_s"))
-    x, y, common = lib.align_by_seed(a, b, "time_s", label_x="moeackf", label_y="snsgaii")
-    result = lib.paired_comparison(x, y, lib.ALGO_LABELS["moeackf"], lib.ALGO_LABELS["snsgaii"], alpha)
+    ka, kb = lib.ALGOS
+    a = lib.load_results_csv(results_dir, ds, ka, suffix="_time", columns=("seed", "time_s"))
+    b = lib.load_results_csv(results_dir, ds, kb, suffix="_time", columns=("seed", "time_s"))
+    x, y, common = lib.align_by_seed(a, b, "time_s", label_x=ka, label_y=kb)
+    result = lib.paired_comparison(x, y, lib.ALGO_LABELS[ka], lib.ALGO_LABELS[kb], alpha)
     result["dataset"] = ds
     return result
 
@@ -55,16 +56,18 @@ def main():
     parser.add_argument("--results-dir", type=Path, default=Path("results/time_experiments"))
     parser.add_argument("--alpha", type=float, default=0.05)
     parser.add_argument("--out", type=Path, default=Path("comparison/time"))
+    lib.add_pair_args(parser)
     args = parser.parse_args()
+    lib.apply_pair_args(args)
     args.out.mkdir(parents=True, exist_ok=True)
 
     datasets = lib.discover_datasets(args.results_dir, suffix="_time")
     if not datasets:
-        print(f"No se encontraron pares ds{{N}}_moeackf_time / ds{{N}}_snsgaii_time en {args.results_dir}")
+        print(f"No se encontraron pares {lib.pair_pattern_text('_time')} en {args.results_dir}")
         return
 
     summary_parts = [
-        "# Comparación de tiempo de ejecución — MOEACKF vs SNSGAII (time_experiments)\n",
+        f"# Comparación de tiempo de ejecución — {lib.pair_title()} (time_experiments)\n",
         "Wilcoxon signed-rank pareado por seed sobre time_s. Condiciones controladas de "
         "hardware e hiperparámetros compartidos entre algoritmos (ver "
         "docs/metodologia_comparacion.md) -- a diferencia de normal_results/bootstrap_results, "

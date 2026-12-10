@@ -1,20 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=algorithms.sh
+source "$SCRIPT_DIR/algorithms.sh"
+
 BUILD=./build
 BIN=$BUILD/platemo_cpp
 DATAPATH=./data
-OUTDIR=./results
+OUTDIR=${OUTDIR:-./results}
 RUN_DIR=$OUTDIR/$(date +%Y%m%d_%H%M%S)
 TMPDIR=$RUN_DIR/tmp_runs
 CSVFILE=$RUN_DIR/results.csv
 CONVFILE=$RUN_DIR/convergence.csv
 
-ALGOS=(MOEACKF)
-DATASETS=(1)
-NHIDDENS=(40)
-POPSIZE=100
-RUNS=31
+# Disponibles (ver algorithms.sh): MOEACKF SNSGAII TSSPARSEEA PMMOEA DKCA
+# Se pueden fijar sin editar el script, p. ej.:
+#   ALGOS_LIST="TSSPARSEEA PMMOEA" DATASETS_LIST="1 2 3 4" RUNS=31 ./run_experiments.sh
+# Las combinaciones algoritmo-dataset no habilitadas en algorithms.sh se omiten con un aviso.
+read -ra ALGOS <<< "${ALGOS_LIST:-MOEACKF}"
+read -ra DATASETS <<< "${DATASETS_LIST:-1}"
+read -ra NHIDDENS <<< "${NHIDDENS_LIST:-40}"
+POPSIZE=${POPSIZE:-100}
+RUNS=${RUNS:-31}
+# Si se define, reemplaza todos los MAXFE_<ALGO>_<DS> (para pruebas cortas).
+MAXFE_OVERRIDE=${MAXFE_OVERRIDE:-}
 
 # maxFE por combinación algoritmo × dataset.
 # Convención de nombre: MAXFE_<ALGO>_<DS>
@@ -36,10 +46,45 @@ MAXFE_SNSGAII_3=40000
 MAXFE_SNSGAII_4=40000
 MAXFE_SNSGAII_5=5000
 MAXFE_SNSGAII_6=5000
-SEED=50
-JOBS=2       # parallel processes — tune to number of physical cores
+
+MAXFE_PMMOEA_1=20000
+MAXFE_PMMOEA_2=20000
+MAXFE_PMMOEA_3=40000
+MAXFE_PMMOEA_4=40000
+MAXFE_PMMOEA_5=5000
+MAXFE_PMMOEA_6=5000
+
+MAXFE_SECSO_1=20000
+MAXFE_SECSO_2=20000
+MAXFE_SECSO_3=40000
+MAXFE_SECSO_4=40000
+MAXFE_SECSO_5=5000
+MAXFE_SECSO_6=5000
+
+MAXFE_SLMEA_1=20000
+MAXFE_SLMEA_2=20000
+MAXFE_SLMEA_3=40000
+MAXFE_SLMEA_4=40000
+MAXFE_SLMEA_5=5000
+MAXFE_SLMEA_6=5000
+
+MAXFE_TSSPARSEEA_1=20000
+MAXFE_TSSPARSEEA_2=20000
+MAXFE_TSSPARSEEA_3=40000
+MAXFE_TSSPARSEEA_4=40000
+MAXFE_TSSPARSEEA_5=5000
+MAXFE_TSSPARSEEA_6=5000
+
+MAXFE_DKCA_1=20000
+MAXFE_DKCA_2=20000
+MAXFE_DKCA_3=40000
+MAXFE_DKCA_4=40000
+MAXFE_DKCA_5=5000
+MAXFE_DKCA_6=5000
+SEED=${SEED:-50}
+JOBS=${JOBS:-2}       # parallel processes — tune to number of physical cores
 # JOBS=6      # parallel processes — tune to number of physical cores
-OMP_THREADS=25       # OMP threads per process (inner parallelism);
+OMP_THREADS=${OMP_THREADS:-25}       # OMP threads per process (inner parallelism);
                     # increase only when reducing JOBS to avoid oversubscription
                     # e.g. JOBS=4, OMP_THREADS=4 on a 16-core machine
 WSCALE=15    # weight scale factor: pesos [0,1] × WSCALE antes de setWeights()
@@ -93,7 +138,7 @@ ACCURACY_THRESHOLD=1    # umbral fijo de spikes usado cuando FITNESS_MODE=accura
 SAVE_SPIKES=true        # true → guarda _spikes.csv con spike counts del test set
 
 # Bootstrap resampling fitness evaluation (replica Loyola-Jara et al. 2026)
-BOOTSTRAP_EVAL=false    # true → evaluar fitness sobre subconjuntos aleatorios con reemplazo
+BOOTSTRAP_EVAL=${BOOTSTRAP_EVAL:-false}    # true → evaluar fitness sobre subconjuntos aleatorios con reemplazo
 BOOTSTRAP_N=50          # número de subconjuntos bootstrap por evaluación
 BOOTSTRAP_SIZE=50       # muestras por subconjunto, en número fijo (fallback manual)
 BOOTSTRAP_SIZE_PCT=0.3  # muestras por subconjunto, como fracción del train set (0-1);
@@ -148,7 +193,7 @@ run_one() {
     local front_out="$TMPDIR/${algo}_ds${ds}_nh${nh}_run${run}_front.csv"
     local spikes_out="$TMPDIR/${algo}_ds${ds}_nh${nh}_run${run}_spikes.csv"
     local varname="MAXFE_${algo}_${ds}"
-    local maxfe="${!varname:-$MAXFE_DEFAULT}"
+    local maxfe="${MAXFE_OVERRIDE:-${!varname:-$MAXFE_DEFAULT}}"
 
     # Use per-combination params from params_table.sh if available; else use globals.
     local extra_params
@@ -199,18 +244,28 @@ export DISC DISM PROM DISSM PROSM SLOWER SUPPER
 export DT ENCODING_DUR EVAL_DUR MAX_RATE REFRAC
 export BINARY_OUTPUTS FITNESS_MODE ENCODER ACCURACY_THRESHOLD SAVE_SPIKES
 export BOOTSTRAP_EVAL BOOTSTRAP_N BOOTSTRAP_SIZE BOOTSTRAP_SIZE_PCT
-export OMP_THREADS
+export OMP_THREADS MAXFE_OVERRIDE
 
-total=$(( ${#ALGOS[@]} * ${#DATASETS[@]} * ${#NHIDDENS[@]} * RUNS ))
+# Lista de trabajos: solo combinaciones habilitadas en algorithms.sh.
+JOBS_FILE=$RUN_DIR/jobs.txt
+: > "$JOBS_FILE"
+for a in "${ALGOS[@]}"; do
+    for d in "${DATASETS[@]}"; do
+        if ! algo_supports "$a" "$d"; then
+            echo "AVISO: $a no está habilitado para ds$d (ver algorithms.sh); se omite." >&2
+            continue
+        fi
+        for nh in "${NHIDDENS[@]}"; do
+            for r in $(seq 0 $(( RUNS - 1 ))); do echo "$a $d $nh $r" >> "$JOBS_FILE"; done
+        done
+    done
+done
+total=$(wc -l < "$JOBS_FILE")
 echo "Output directory: $RUN_DIR"
 echo "Launching $total jobs with --jobs $JOBS ..."
+[[ "$total" -gt 0 ]] || { echo "ERROR: ninguna combinación habilitada." >&2; exit 1; }
 
-parallel --jobs "$JOBS" --bar \
-    run_one {1} {2} {3} {4} \
-    ::: "${ALGOS[@]}" \
-    ::: "${DATASETS[@]}" \
-    ::: "${NHIDDENS[@]}" \
-    ::: $(seq 0 $(( RUNS - 1 )))
+parallel --jobs "$JOBS" --bar --colsep ' ' run_one {1} {2} {3} {4} :::: "$JOBS_FILE"
 
 # Merge results
 echo "Merging results..."
@@ -246,7 +301,7 @@ for f in "$TMPDIR"/*_front.csv "$TMPDIR"/*_spikes.csv "$TMPDIR"/*_meta.json; do
     [[ -f "$f" ]] && mv "$f" "$FRONTSDIR/"
 done
 
-rm -rf "$TMPDIR"
+rm -rf "$TMPDIR" "$JOBS_FILE"
 
 echo ""
 echo "Done. Results in $CSVFILE"

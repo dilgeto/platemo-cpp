@@ -14,22 +14,28 @@
 set -euo pipefail
 
 # ── Combinatorias a explorar ───────────────────────────────────────────────
-ALGOS=(SNSGAII)
-DATASETS=(1)
+# Disponibles (ver algorithms.sh): SNSGAII MOEACKF TSSPARSEEA PMMOEA DKCA
+# Se pueden fijar sin editar el script, p. ej.:
+#   ALGOS_LIST="TSSPARSEEA PMMOEA DKCA" DATASETS_LIST="1 2 3 4" ./run_bayesian_search.sh
+# Las combinaciones no habilitadas en algorithms.sh (p. ej. DKCA en ds4) se omiten.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=algorithms.sh
+source "$SCRIPT_DIR/algorithms.sh"
+read -ra ALGOS <<< "${ALGOS_LIST:-SNSGAII}"
+read -ra DATASETS <<< "${DATASETS_LIST:-1}"
 # La arquitectura es un hiperparámetro dentro de cada trial (no una dimensión de estudio).
 
 # ── Configuración por estudio ──────────────────────────────────────────────
-POPSIZE=100      # tamaño de población MOEA por trial interno
-MAXFE=200      # presupuesto total de evaluaciones de función (mismo valor para todos los nhidden)
-TRIALS=1       # trials Optuna por estudio            (pruebas: 10   | producción: 50)
-MODE=mixed      # continuous | discrete | mixed
-TIMEOUT=300     # segundos máx por trial               (pruebas: 300  | producción: 7200)
-JOBS=1          # estudios en paralelo — 1 por combinación (2 algos × 4 datasets)
-export OMP_NUM_THREADS=3 # threads OpenMP por proceso C++: 8 estudios × 25 = 200 threads totales
+POPSIZE=${POPSIZE:-100}   # tamaño de población MOEA por trial interno
+MAXFE=${MAXFE:-200}       # presupuesto total de evaluaciones de función (mismo valor para todos los nhidden)
+TRIALS=${TRIALS:-1}       # trials Optuna por estudio            (pruebas: 10   | producción: 50)
+MODE=${MODE:-mixed}       # continuous | discrete | mixed
+TIMEOUT=${TIMEOUT:-300}   # segundos máx por trial               (pruebas: 300  | producción: 7200)
+JOBS=${JOBS:-1}           # estudios en paralelo — 1 por combinación
+export OMP_NUM_THREADS=${OMP_NUM_THREADS:-3} # threads OpenMP por proceso C++: 8 estudios × 25 = 200 threads totales
 
 # ── Paths ──────────────────────────────────────────────────────────────────
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VENV="$SCRIPT_DIR/../.venv/bin/python"
+VENV="${VENV:-$SCRIPT_DIR/../.venv/bin/python}"
 OUTDIR="$SCRIPT_DIR/bo_results/$(date +%Y%m%d_%H%M%S)"
 
 mkdir -p "$OUTDIR"
@@ -71,19 +77,26 @@ NHIDDENS_STR=$("$VENV" -c \
     "import sys; sys.path.insert(0,'$SCRIPT_DIR'); from bayesian_search import NHIDDENS_EVAL; print(*NHIDDENS_EVAL, sep=', ')" \
     2>/dev/null || echo "ver bayesian_search.py")
 
-total=$(( ${#ALGOS[@]} * ${#DATASETS[@]} ))
+STUDIES_FILE="$OUTDIR/studies.txt"
+: > "$STUDIES_FILE"
+for a in "${ALGOS[@]}"; do
+    for d in "${DATASETS[@]}"; do
+        if algo_supports "$a" "$d"; then echo "$a $d" >> "$STUDIES_FILE"
+        else echo "AVISO: $a no está habilitado para ds$d (ver algorithms.sh); se omite." >&2; fi
+    done
+done
+total=$(wc -l < "$STUDIES_FILE")
+[[ "$total" -gt 0 ]] || { echo "ERROR: ninguna combinación habilitada." >&2; exit 1; }
 echo "Output directory : $OUTDIR"
-echo "Studies          : $total  (${#ALGOS[@]} algos × ${#DATASETS[@]} datasets)"
+echo "Studies          : $total  (combinaciones habilitadas en algorithms.sh)"
 echo "Parallel jobs    : $JOBS"
 echo "Trials per study : $TRIALS  (MAXFE=$MAXFE, POPSIZE=$POPSIZE, mode=$MODE)"
 echo "Arquitectura     : hiperparámetro por trial (1=Acc/Poisson, 2=Acc/TTFS)"
 echo "nHidden por trial: $NHIDDENS_STR (HV medio — robusto a tamaño de red)"
 echo ""
 
-parallel --jobs "$JOBS" --bar \
-    run_one_study {1} {2} \
-    ::: "${ALGOS[@]}"     \
-    ::: "${DATASETS[@]}"
+parallel --jobs "$JOBS" --bar --colsep ' ' \
+    run_one_study {1} {2} :::: "$STUDIES_FILE"
 
 # ── Resumen ────────────────────────────────────────────────────────────────
 echo ""

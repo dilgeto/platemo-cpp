@@ -13,6 +13,7 @@ public:
     int    N         = 100;    // Tamaño de la población
     int    maxFE     = 10000;  // Máximo número de evaluaciones permitidas
     int    FE        = 0;      // Contador de evaluaciones usadas hasta ahora
+    int    evalCount = 0;      // Evaluaciones realmente hechas (S-ECSO fuerza FE = maxFE para detenerse)
     int    M         = 0;      // Número de objetivos (se fija en Setting())
     int    D         = 0;      // Dimensión del espacio de decisión (número de pesos de la red)
     double maxRuntime = std::numeric_limits<double>::infinity();  // Límite de tiempo (no usado actualmente)
@@ -55,6 +56,7 @@ public:
         Matrix PopCon = CalCon(PopDec);
         Population pop = makePopulation(PopDec, PopObj, PopCon);
         FE += pop.size();
+        evalCount += pop.size();
         return pop;
     }
 
@@ -122,6 +124,7 @@ public:
         Setting();
         optimum = GetOptimum(10000);
         FE = 0;
+        evalCount = 0;
     }
 
 protected:

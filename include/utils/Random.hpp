@@ -24,6 +24,12 @@ inline double uniform(double lo = 0.0, double hi = 1.0) {
     return d(engine());
 }
 
+// Genera un número con distribución normal estándar N(0,1).
+inline double normal() {
+    std::normal_distribution<double> d(0.0, 1.0);
+    return d(engine());
+}
+
 // Genera un entero uniforme en [lo, hi] (ambos inclusive).
 inline int randint(int lo, int hi) {
     std::uniform_int_distribution<int> d(lo, hi);

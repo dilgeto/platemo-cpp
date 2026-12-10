@@ -47,7 +47,8 @@ def analyze_best_accuracy(results_dir: Path, ds: int, alpha: float) -> tuple[str
         fronts_dir = lib.combo_dir(results_dir, ds, algo) / "fronts"
         best[algo] = lib.load_all_runs_best_accuracy(fronts_dir, algo, ds, nh, seeds)
 
-    label_a, label_b = lib.ALGO_LABELS["moeackf"], lib.ALGO_LABELS["snsgaii"]
+    ka, kb = lib.ALGOS
+    label_a, label_b = lib.ALGO_LABELS[ka], lib.ALGO_LABELS[kb]
     md = [f"## Dataset {ds} ({lib.DS_NAMES.get(ds, ds)}) — solución de mejor accuracy por corrida\n"]
     csv_rows: list[dict] = []
     for metric, col, metric_label in (
@@ -55,8 +56,7 @@ def analyze_best_accuracy(results_dir: Path, ds: int, alpha: float) -> tuple[str
         ("error", "f2_train_error", "Error de entrenamiento de la mejor red"),
         ("front_size", "front_size", "Tamaño del frente (# soluciones no dominadas)"),
     ):
-        x, y, _ = lib.align_by_seed(best["moeackf"], best["snsgaii"], col,
-                                     label_x="moeackf", label_y="snsgaii")
+        x, y, _ = lib.align_by_seed(best[ka], best[kb], col, label_x=ka, label_y=kb)
         res = lib.paired_comparison(x, y, label_a, label_b, alpha)
         md.append(f"### {metric_label}\n")
         md.append(lib.render_comparison_markdown(res, metric_label))
@@ -68,10 +68,12 @@ def analyze_best_accuracy(results_dir: Path, ds: int, alpha: float) -> tuple[str
 def analyze_combined_front(results_dir: Path, ds: int, out_dir: Path,
                             show: bool = False) -> tuple[str, list[dict]]:
     fronts = {algo: lib.combined_front(_raw_points(results_dir, ds, algo)) for algo in lib.ALGOS}
-    c_ab, c_ba = lib.c_metric(fronts["moeackf"], fronts["snsgaii"])
+    ka, kb = lib.ALGOS
+    la, lb = lib.ALGO_LABELS[ka], lib.ALGO_LABELS[kb]
+    c_ab, c_ba = lib.c_metric(fronts[ka], fronts[kb])
 
     fig, ax = plt.subplots(figsize=(6, 5))
-    colors = {"moeackf": "tab:blue", "snsgaii": "tab:orange"}
+    colors = dict(zip(lib.ALGOS, ("tab:blue", "tab:orange")))
     for algo in lib.ALGOS:
         front = fronts[algo]
         ax.scatter(front[:, 0], front[:, 1], label=lib.ALGO_LABELS[algo], s=45, zorder=3,
@@ -97,18 +99,18 @@ def analyze_combined_front(results_dir: Path, ds: int, out_dir: Path,
         f"Unión de las 31 corridas por algoritmo, deduplicada y filtrada a no-dominados "
         f"(dominancia estricta).\n\n"
         f"| Métrica | Valor |\n|---|---|\n"
-        f"| Tamaño frente combinado MOEACKF | {len(fronts['moeackf'])} |\n"
-        f"| Tamaño frente combinado SNSGAII | {len(fronts['snsgaii'])} |\n"
-        f"| C(MOEACKF, SNSGAII) — fracción del frente SNSGAII cubierta (dominada o igualada) "
-        f"por el frente MOEACKF | {c_ab:.3f} |\n"
-        f"| C(SNSGAII, MOEACKF) — fracción del frente MOEACKF cubierta por el frente SNSGAII "
+        f"| Tamaño frente combinado {la} | {len(fronts[ka])} |\n"
+        f"| Tamaño frente combinado {lb} | {len(fronts[kb])} |\n"
+        f"| C({la}, {lb}) — fracción del frente {lb} cubierta (dominada o igualada) "
+        f"por el frente {la} | {c_ab:.3f} |\n"
+        f"| C({lb}, {la}) — fracción del frente {la} cubierta por el frente {lb} "
         f"| {c_ba:.3f} |\n\n"
         f"![Frente combinado ds{ds}]({png_name})\n"
     )
     csv_rows = [{
         "dataset": ds, "angle": "fronts_combined", "metric": "c_metric",
-        "n_front_moeackf": len(fronts["moeackf"]), "n_front_snsgaii": len(fronts["snsgaii"]),
-        "c_moeackf_covers_snsgaii": c_ab, "c_snsgaii_covers_moeackf": c_ba,
+        f"n_front_{ka}": len(fronts[ka]), f"n_front_{kb}": len(fronts[kb]),
+        f"c_{ka}_covers_{kb}": c_ab, f"c_{kb}_covers_{ka}": c_ba,
     }]
     return md, csv_rows
 
@@ -128,7 +130,7 @@ def analyze_complexity_bands(results_dir: Path, ds: int, out_dir: Path, n_bins: 
     counts = pooled.groupby(["band", "algo"], observed=True).size().unstack("algo").fillna(0)
     bands = sorted(median_err.index, key=lambda iv: iv.left)
 
-    label_a, label_b = lib.ALGO_LABELS["moeackf"], lib.ALGO_LABELS["snsgaii"]
+    label_a, label_b = (lib.ALGO_LABELS[k] for k in lib.ALGOS)
     lines = [
         f"## Dataset {ds} ({lib.DS_NAMES.get(ds, ds)}) — error mediano por banda de complejidad\n",
         f"Deciles de complejidad (`f1_complexity`) sobre el pool de puntos crudos de ambos "
@@ -139,17 +141,17 @@ def analyze_complexity_bands(results_dir: Path, ds: int, out_dir: Path, n_bins: 
         "|---|---|---|",
     ]
     for band in bands:
-        m = median_err.loc[band].get("MOEACKF", float("nan"))
-        s = median_err.loc[band].get("SNSGAII", float("nan"))
-        nm = int(counts.loc[band].get("MOEACKF", 0))
-        ns = int(counts.loc[band].get("SNSGAII", 0))
+        m = median_err.loc[band].get(label_a, float("nan"))
+        s = median_err.loc[band].get(label_b, float("nan"))
+        nm = int(counts.loc[band].get(label_a, 0))
+        ns = int(counts.loc[band].get(label_b, 0))
         m_str = f"{m:.4f} ({nm})" if nm else "— (0)"
         s_str = f"{s:.4f} ({ns})" if ns else "— (0)"
         lines.append(f"| {band} | {m_str} | {s_str} |")
 
     fig, ax = plt.subplots(figsize=(7.5, 4.5))
     mids = [iv.mid for iv in bands]
-    for algo, color in (("MOEACKF", "tab:blue"), ("SNSGAII", "tab:orange")):
+    for algo, color in ((label_a, "tab:blue"), (label_b, "tab:orange")):
         ys = [median_err.loc[b].get(algo, np.nan) for b in bands]
         ax.plot(mids, ys, marker="o", label=algo, color=color)
     ax.set_xlabel("Complejidad (centro de banda, frac. pesos activos)")
@@ -178,7 +180,9 @@ def main():
     parser.add_argument("--show", action="store_true",
                          help="Mostrar cada gráfico en una ventana interactiva (zoom/pan) "
                               "además de guardarlo como PNG")
+    lib.add_pair_args(parser)
     args = parser.parse_args()
+    lib.apply_pair_args(args)
     args.out.mkdir(parents=True, exist_ok=True)
 
     datasets = lib.discover_datasets(args.results_dir)
@@ -188,10 +192,10 @@ def main():
             return
         datasets = [args.ds]
     if not datasets:
-        print(f"No se encontraron pares ds{{N}}_moeackf / ds{{N}}_snsgaii en {args.results_dir}")
+        print(f"No se encontraron pares {lib.pair_pattern_text()} en {args.results_dir}")
         return
 
-    summary_parts = ["# Frentes de Pareto — MOEACKF vs SNSGAII (normal_results)\n"]
+    summary_parts = [f"# Frentes de Pareto — {lib.pair_title()} (normal_results)\n"]
     best_rows, cmetric_rows = [], []
 
     for ds in datasets:

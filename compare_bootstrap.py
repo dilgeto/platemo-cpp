@@ -54,12 +54,14 @@ def main():
     parser.add_argument("--bootstrap-dir", type=Path, default=Path("results/bootstrap_results"))
     parser.add_argument("--alpha", type=float, default=0.05)
     parser.add_argument("--out", type=Path, default=Path("comparison/bootstrap"))
+    lib.add_pair_args(parser)
     args = parser.parse_args()
+    lib.apply_pair_args(args)
     args.out.mkdir(parents=True, exist_ok=True)
 
     datasets = lib.discover_datasets(args.bootstrap_dir, suffix="_bs")
     if not datasets:
-        print(f"No se encontraron pares ds{{N}}_moeackf_bs / ds{{N}}_snsgaii_bs en {args.bootstrap_dir}")
+        print(f"No se encontraron pares {lib.pair_pattern_text('_bs')} en {args.bootstrap_dir}")
         return
 
     summary_parts = ["# Bootstrap vs. evaluación completa (normal_results)\n",

@@ -28,7 +28,11 @@ from analyze_network import (
     plot_network_graph,
 )
 
-ALGO_LABELS = {"moeackf": "MOEACKF", "snsgaii": "SNSGAII"}
+ALGO_LABELS = {
+    "moeackf": "MOEACKF", "snsgaii": "SNSGAII",
+    "tssparseea": "TSSPARSEEA", "pmmoea": "PMMOEA", "dkca": "DKCA",
+    "secso": "SECSO", "slmea": "SLMEA",
+}
 DS_DISPLAY = {1: "Statlog Australian", 2: "Climate", 3: "Statlog German", 4: "Sonar"}
 LEGIBLE_DATASETS = {1, 2, 3}  # nFeatures <= 40 -> plot_network_graph draws a full diagram
 
@@ -64,7 +68,7 @@ ALL_SOLUTIONS_FIELDS = [
 
 def iter_front_files(results_dir: Path):
     """Yield (dataset_no, algo, run, csv_path) for every *_front.csv, sorted."""
-    combo_pattern = re.compile(r"^ds(\d+)_(moeackf|snsgaii)$")
+    combo_pattern = re.compile(r"^ds(\d+)_(" + "|".join(ALGO_LABELS) + r")$")
     run_pattern = re.compile(r"_run(\d+)_front\.csv$")
     entries = []
     for combo_dir in sorted(results_dir.glob("ds*_*")):
