@@ -8,6 +8,8 @@
 #
 #   ds1 Statlog Australian | ds2 Climate | ds3 Statlog German | ds4 Sonar
 #   ds5 Iris | ds6 Wine (solo los usan los algoritmos de la tesis)
+#   ds7 ecoli | ds8 movement libras | ds9 colon | ds10 madelon | ds11 BASEHOCK
+#   (ds7-ds11 se generan con tools/convert_datasets.py)
 
 declare -A ALGO_DATASETS=(
     [MOEACKF]="1 2 3 4 5 6"
@@ -15,8 +17,8 @@ declare -A ALGO_DATASETS=(
     [TSSPARSEEA]="1 2 3 4"
     [PMMOEA]="1 2 3 4"
     [DKCA]="1 2 3"        # sin ds4 (Sonar)
-    [SECSO]=""            # portado, sin habilitar en las pruebas
-    [SLMEA]=""            # portado, sin habilitar en las pruebas
+    [SECSO]="3 4 7 8"     # los de su paper: German, Sonar, ecoli, libras
+    [SLMEA]="9 10 11"     # los de su paper: colon, madelon, BASEHOCK
 )
 
 # algo_supports <ALGO> <dataset>: éxito si el algoritmo está habilitado para ese dataset.

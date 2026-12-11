@@ -50,6 +50,8 @@ NHIDDENS_EVAL = [20, 40, 80]
 _DATASET_FILENAMES = [
     "Dataset_NN_1.csv", "Dataset_NN_2.csv", "Dataset_NN_3.csv",
     "Dataset_NN_4.csv", "Dataset_NN_5.csv", "Dataset_NN_6.csv",
+    "Dataset_NN_7.csv", "Dataset_NN_8.csv", "Dataset_NN_9.csv",
+    "Dataset_NN_10.csv", "Dataset_NN_11.csv",
 ]
 
 
@@ -266,7 +268,7 @@ def main():
                         help="Algorithm: SNSGAII, MOEACKF, PMMOEA, SECSO, SLMEA, "
                              "TSSPARSEEA or DKCA (default: SNSGAII)")
     parser.add_argument("--dataset", type=int, default=1,
-                        help="Dataset 1-4 (default: 1)")
+                        help="Dataset 1-11 (default: 1)")
     parser.add_argument("--popsize",    type=int, default=50,
                         help="Population size (default: 50)")
     parser.add_argument("--maxfe", type=int, default=2000,
@@ -275,6 +277,9 @@ def main():
     parser.add_argument("--datapath",
                         default=str(Path(__file__).parent / "data"),
                         help="Absolute or relative path to dataset CSVs (default: data)")
+    parser.add_argument("--nhiddens", type=int, nargs="+", default=NHIDDENS_EVAL,
+                        help="Hidden layer sizes evaluated per trial; the objective is "
+                             f"their mean HV (default: {NHIDDENS_EVAL})")
     # BO settings
     parser.add_argument("--trials",  type=int, default=50,
                         help="Total completed Optuna trials wanted in the study (default: 50)")
@@ -345,7 +350,7 @@ def main():
     print(f"  Algorithm    : {args.algo}")
     print(f"  Dataset      : {args.dataset}  ({nfeatures} features)")
     print(f"  Architecture : hyperparameter (1=Acc/Poisson, 2=Acc/TTFS)")
-    print(f"  nHidden eval : {NHIDDENS_EVAL}")
+    print(f"  nHidden eval : {args.nhiddens}")
     print(f"  PopSize      : {args.popsize}")
     print(f"  MaxFE        : {args.maxfe}")
     print(f"  BO trials    : {args.trials}")
@@ -371,11 +376,22 @@ def main():
     n_left = max(0, args.trials - n_done)
     # A new study uses seed 42; offsetting it on resume avoids repeating the
     # random startup proposals of the first launch.
-    study.sampler = optuna.samplers.TPESampler(seed=42 + len(previous))
+    # With parallel trials, constant_liar keeps workers from proposing the same point.
+    study.sampler = optuna.samplers.TPESampler(seed=42 + len(previous),
+                                               constant_liar=args.jobs > 1)
+    # A resumed study must keep the budget and network sizes it was started with.
+    settings = {"maxfe": args.maxfe, "nhiddens": args.nhiddens}
+    for key, value in settings.items():
+        if not previous:
+            study.set_user_attr(key, value)
+        elif key in study.user_attrs and study.user_attrs[key] != value:
+            print(f"ERROR: this study was started with {key}={study.user_attrs[key]}, "
+                  f"not {value}", file=sys.stderr)
+            sys.exit(1)
     if previous:
         print(f"Resuming: {n_done} trials completed, {n_left} to go")
 
-    objective = build_objective(fixed, NHIDDENS_EVAL, args.timeout,
+    objective = build_objective(fixed, args.nhiddens, args.timeout,
                                args.maxfe, args.mode)
 
     study.optimize(objective, n_trials=n_left, n_jobs=args.jobs,
@@ -392,7 +408,7 @@ def main():
         sys.exit(1)
     print("Best trial:")
     bt = study.best_trial
-    print(f"  Mean HV = {bt.value:.6f}  (mean across nhiddens={NHIDDENS_EVAL})")
+    print(f"  Mean HV = {bt.value:.6f}  (mean across nhiddens={args.nhiddens})")
     print("  Hyperparameters:")
     for k, v in bt.params.items():
         print(f"    {k:25s} = {v}")
@@ -403,7 +419,7 @@ def main():
 
     # Reproduce command for one representative nhidden
     best_arch = ARCHITECTURES[bt.params.get("architecture", 1)]
-    repr_nhidden = NHIDDENS_EVAL[1]  # middle value
+    repr_nhidden = args.nhiddens[len(args.nhiddens) // 2]  # middle value
     print(f"\nTo reproduce the best run (nhidden={repr_nhidden}, arch={best_arch['label']}):")
     sL = bt.params.get("sLower", 0.75)
     sG = bt.params.get("sGap", 0.25)

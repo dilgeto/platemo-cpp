@@ -32,6 +32,8 @@ TRIALS=${TRIALS:-1}       # trials Optuna por estudio            (pruebas: 10   
 MODE=${MODE:-mixed}       # continuous | discrete | mixed
 TIMEOUT=${TIMEOUT:-0}     # segundos máx por corrida; 0 = sin límite
 JOBS=${JOBS:-1}           # estudios en paralelo — 1 por combinación
+TRIAL_JOBS=${TRIAL_JOBS:-1}  # trials en paralelo dentro de cada estudio
+NHIDDENS_LIST="${NHIDDENS_LIST:-20 40 80}"  # redes por trial (ds9-ds11 con SLMEA: "20")
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-3} # threads OpenMP por proceso C++: 8 estudios × 25 = 200 threads totales
 
 # ── Paths ──────────────────────────────────────────────────────────────────
@@ -58,7 +60,8 @@ run_one_study() {
         --timeout   "$TIMEOUT"     \
         --study     "$study_name"  \
         --storage   "$storage"     \
-        --jobs      1              \
+        --jobs      "$TRIAL_JOBS"  \
+        --nhiddens  $NHIDDENS_LIST \
         >> "$logfile" 2>&1
 
     local exit_code=$?
@@ -71,13 +74,9 @@ run_one_study() {
     fi
 }
 export -f run_one_study
-export VENV SCRIPT_DIR POPSIZE MAXFE TRIALS MODE TIMEOUT OUTDIR
+export VENV SCRIPT_DIR POPSIZE MAXFE TRIALS MODE TIMEOUT OUTDIR TRIAL_JOBS NHIDDENS_LIST
 
 # ── Lanzamiento ────────────────────────────────────────────────────────────
-NHIDDENS_STR=$("$VENV" -c \
-    "import sys; sys.path.insert(0,'$SCRIPT_DIR'); from bayesian_search import NHIDDENS_EVAL; print(*NHIDDENS_EVAL, sep=', ')" \
-    2>/dev/null || echo "ver bayesian_search.py")
-
 STUDIES_FILE="$OUTDIR/studies_$$.txt"   # por lanzamiento: OUTDIR puede compartirse
 : > "$STUDIES_FILE"
 for a in "${ALGOS[@]}"; do
@@ -91,9 +90,9 @@ total=$(wc -l < "$STUDIES_FILE")
 echo "Output directory : $OUTDIR"
 echo "Studies          : $total  (combinaciones habilitadas en algorithms.sh)"
 echo "Parallel jobs    : $JOBS"
-echo "Trials per study : $TRIALS  (MAXFE=$MAXFE, POPSIZE=$POPSIZE, mode=$MODE)"
+echo "Trials per study : $TRIALS  ($TRIAL_JOBS en paralelo, MAXFE=$MAXFE, POPSIZE=$POPSIZE, mode=$MODE)"
 echo "Arquitectura     : hiperparámetro por trial (1=Acc/Poisson, 2=Acc/TTFS)"
-echo "nHidden por trial: $NHIDDENS_STR (HV medio — robusto a tamaño de red)"
+echo "nHidden por trial: $NHIDDENS_LIST (HV medio de los tamaños)"
 echo ""
 
 parallel --jobs "$JOBS" --bar --colsep ' ' \

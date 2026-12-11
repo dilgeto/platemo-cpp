@@ -333,9 +333,15 @@ private:
             "Dataset_NN_4.csv",
             "Dataset_NN_5.csv",
             "Dataset_NN_6.csv",
+            // ds7-ds11 se generan con tools/convert_datasets.py
+            "Dataset_NN_7.csv",   // ecoli
+            "Dataset_NN_8.csv",   // movement libras
+            "Dataset_NN_9.csv",   // colon
+            "Dataset_NN_10.csv",  // madelon
+            "Dataset_NN_11.csv",  // BASEHOCK
         };
-        if (dataNo < 1 || dataNo > 6)
-            throw std::runtime_error("SparseSNN: dataNo must be 1-6");
+        if (dataNo < 1 || dataNo > 11)
+            throw std::runtime_error("SparseSNN: dataNo must be 1-11");
 
         std::string fname = dataPath + "/" + filenames[dataNo - 1];
         std::ifstream file(fname);

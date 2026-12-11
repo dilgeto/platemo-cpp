@@ -74,7 +74,7 @@ void printHelp(const char* prog) {
               << "  --algo      <name>             MOEACKF (default), SNSGAII, PMMOEA, SECSO,\n"
               << "                                 SLMEA, TSSPARSEEA or DKCA\n"
               << "  --problem   <SparseNN|SparseSNN> Problem (default: SparseNN)\n"
-              << "  --dataset   <1-6>              Dataset number (default: 1)\n"
+              << "  --dataset   <1-11>             Dataset number (default: 1)\n"
               << "  --nhidden   <int>              Hidden layer size (default: 20)\n"
               << "  --popsize   <int>              Population size (default: 100)\n"
               << "  --maxfe     <int>              Max evaluations (default: 10000)\n"

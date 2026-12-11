@@ -22,7 +22,7 @@ escribir esto tenía un cambio sin commit en `src/core/neuron.cpp`).
 ## Algoritmos en las pruebas del repo
 
 `algorithms.sh` es la fuente única de qué algoritmo corre en qué dataset
-(ds1–ds4 = NN1–NN4 de PlatEMO). Lo leen `run_experiments.sh`,
+(ds1–ds4 = NN1–NN4 de PlatEMO; ds7–ds11 abajo). Lo leen `run_experiments.sh`,
 `run_bayesian_search.sh`, `run_bayesian_search_slurm.sh` y `list_combinations.sh`.
 
 | Algoritmo | Datasets | Estado |
@@ -30,7 +30,18 @@ escribir esto tenía un cambio sin commit en `src/core/neuron.cpp`).
 | MOEACKF, SNSGAII | 1–4 (y 5, 6) | los de la tesis |
 | TSSPARSEEA, PMMOEA | 1–4 | habilitados |
 | DKCA | 1–3 | habilitado, sin ds4 (decisión del usuario) |
-| SECSO, SLMEA | — | portados, **no** habilitados en las pruebas |
+| SECSO | 3, 4, 7, 8 | habilitado, los datasets de su paper |
+| SLMEA | 9, 10, 11 | habilitado, los datasets de su paper |
+
+ds7 ecoli, ds8 movement libras, ds9 colon, ds10 madelon, ds11 BASEHOCK. Se generan
+con `python3 tools/convert_datasets.py` a partir de los originales en `data/`. Ese
+script reordena las filas para que el primer 80 % sea estratificado (varios vienen
+ordenados por clase); ds1–ds6 conservan el orden de PlatEMO. Su maxFE es 10000
+(elegido por nosotros, no sale de los papers). El paper de SLMEA usa 20 neuronas
+ocultas: lanzar ds9–ds11 con `NHIDDENS_LIST=20`.
+
+La búsqueda se reanuda repitiendo el comando con el mismo `OUTDIR` (`TRIALS` es el
+total por estudio). `TRIAL_JOBS` corre trials en paralelo dentro de un estudio.
 
 Las combinaciones no habilitadas se omiten con un aviso. Para cambiar algo, editar
 solo `algorithms.sh`. Con `ALGOS_LIST` y compañía se lanza sin editar los scripts:
