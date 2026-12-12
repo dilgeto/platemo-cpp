@@ -49,3 +49,8 @@ add_executable(smop_bench tools/smop_bench.cpp)
 target_include_directories(smop_bench PRIVATE include)
 target_link_libraries(smop_bench PRIVATE Eigen3::Eigen)
 target_compile_options(smop_bench PRIVATE -O2 -Wall)
+
+add_executable(reevaluar_frente tools/reevaluar_frente.cpp)
+target_include_directories(reevaluar_frente PRIVATE include ${SNN_ROOT}/include)
+target_link_libraries(reevaluar_frente PRIVATE Eigen3::Eigen snn_libs OpenMP::OpenMP_CXX)
+target_compile_options(reevaluar_frente PRIVATE -O2 -Wall)
