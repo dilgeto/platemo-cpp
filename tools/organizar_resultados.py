@@ -18,7 +18,7 @@ combinaciones algoritmo-dataset; si se interrumpió y no tiene results.csv, se r
 tmp_runs/ con las corridas que hayan terminado):
 
     python3 tools/organizar_resultados.py --agregar results_nuevos/20261215_101500 [...] \
-        [--tipo normal|bootstrap] [--min-corridas 31]
+        [--tipo normal|bootstrap] [--min-corridas 31] [--destino NOMBRE]
 """
 import argparse
 import re
@@ -75,9 +75,9 @@ def build(src: Path, out: Path, table: dict, suffix: str):
         print(f"  {d.relative_to(out.parent)}: 31 corridas, HV mediana {df.hv.median():.4f}  <- {folder}")
 
 
-def agregar(folders, out: Path, tipo: str, min_runs: int):
+def agregar(folders, out: Path, tipo: str, min_runs: int, destino: str = None):
     """Copia al formato estándar las combinaciones algoritmo-dataset de cada carpeta de run_experiments.sh."""
-    base = out / ("bootstrap_results" if tipo == "bootstrap" else "normal_results")
+    base = out / (destino or ("bootstrap_results" if tipo == "bootstrap" else "normal_results"))
     suffix = "_bs" if tipo == "bootstrap" else ""
     for folder in map(Path, folders):
         if (folder / "results.csv").exists():
@@ -111,8 +111,10 @@ if __name__ == "__main__":
     ap.add_argument("--agregar", nargs="+", help="carpetas de run_experiments.sh a incorporar")
     ap.add_argument("--tipo", choices=["normal", "bootstrap"], default="normal")
     ap.add_argument("--min-corridas", type=int, default=31)
+    ap.add_argument("--destino", help="subcarpeta de --out donde guardar (por defecto normal_results o bootstrap_results); "
+                                      "útil para repeticiones que no deben pisar las corridas originales")
     a = ap.parse_args(); src, out = Path(a.src), Path(a.out)
     if a.agregar:
-        agregar(a.agregar, out, a.tipo, a.min_corridas); raise SystemExit
+        agregar(a.agregar, out, a.tipo, a.min_corridas, a.destino); raise SystemExit
     print("normal_results"); build(src, out / "normal_results", NORMAL, "")
     print("bootstrap_results"); build(src, out / "bootstrap_results", BOOTSTRAP, "_bs")
