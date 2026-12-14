@@ -19,11 +19,11 @@ import sys
 from pathlib import Path
 
 
+# Debe coincidir con ARCHITECTURES de bayesian_search.py (únicas dos arquitecturas:
+# ambas con precisión y 2 neuronas de salida; difieren solo en el encoder).
 ARCHITECTURES = {
-    1: dict(fitness_mode="auc",      binary_outputs=1, encoder="poisson"),
-    2: dict(fitness_mode="accuracy", binary_outputs=2, encoder="poisson"),
-    3: dict(fitness_mode="accuracy", binary_outputs=2, encoder="ttfs"),
-    4: dict(fitness_mode="auc",      binary_outputs=1, encoder="ttfs"),
+    1: dict(fitness_mode="accuracy", binary_outputs=2, encoder="poisson"),
+    2: dict(fitness_mode="accuracy", binary_outputs=2, encoder="ttfs"),
 }
 
 
