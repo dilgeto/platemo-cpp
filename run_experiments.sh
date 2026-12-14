@@ -9,7 +9,13 @@ BUILD=./build
 BIN=$BUILD/platemo_cpp
 DATAPATH=./data
 OUTDIR=${OUTDIR:-./results}
-RUN_DIR=$OUTDIR/$(date +%Y%m%d_%H%M%S)
+# RESUME_DIR=<carpeta de una tanda interrumpida> la continúa: se salta las corridas ya terminadas
+# y repite solo las que faltan (las demás variables deben ser las mismas que en el lanzamiento original).
+RESUME_DIR=${RESUME_DIR:-}
+if [[ -n "$RESUME_DIR" && ! -d "$RESUME_DIR/tmp_runs" ]]; then
+    echo "ERROR: RESUME_DIR=$RESUME_DIR no tiene tmp_runs/ (¿ya terminó y se fusionó?)." >&2; exit 1
+fi
+RUN_DIR=${RESUME_DIR:-$OUTDIR/$(date +%Y%m%d_%H%M%S)}
 TMPDIR=$RUN_DIR/tmp_runs
 CSVFILE=$RUN_DIR/results.csv
 CONVFILE=$RUN_DIR/convergence.csv
@@ -171,7 +177,11 @@ fi
 # ──────────────────────────────────────────────────────────────────────────────
 
 mkdir -p "$RUN_DIR" "$TMPDIR"
-rm -f "$TMPDIR"/*.csv
+if [[ -z "$RESUME_DIR" ]]; then
+    rm -f "$TMPDIR"/*.csv
+else
+    echo "Reanudando $RESUME_DIR: $(ls "$TMPDIR" | grep -cE '_run[0-9]+\.csv$') corridas ya terminadas."
+fi
 
 # Sanity check opcional: verifica que los pesos afectan la red antes de lanzar jobs.
 if [[ "$SANITY_CHECK" == "true" ]]; then
@@ -197,6 +207,11 @@ run_one() {
     local conv_out="$TMPDIR/${algo}_ds${ds}_nh${nh}_run${run}_conv.csv"
     local front_out="$TMPDIR/${algo}_ds${ds}_nh${nh}_run${run}_front.csv"
     local spikes_out="$TMPDIR/${algo}_ds${ds}_nh${nh}_run${run}_spikes.csv"
+    # Al reanudar, una corrida con su CSV y su frente ya escritos terminó completa y se salta.
+    # Los archivos de una corrida a medias (convergencia, frente) se descartan para no duplicarlos.
+    local meta_out="$TMPDIR/${algo}_ds${ds}_nh${nh}_run${run}_meta.json"
+    if [[ -s "$out" && -s "$front_out" && -s "$meta_out" ]]; then return 0; fi
+    rm -f "$out" "$conv_out" "$front_out" "$spikes_out" "$meta_out"
     local varname="MAXFE_${algo}_${ds}"
     local maxfe="${MAXFE_OVERRIDE:-${!varname:-$MAXFE_DEFAULT}}"
 
