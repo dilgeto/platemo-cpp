@@ -289,7 +289,14 @@ parallel --jobs "$JOBS" --bar --colsep ' ' run_one {1} {2} {3} {4} :::: "$JOBS_F
 
 # Merge results
 echo "Merging results..."
-first=$(ls "$TMPDIR"/*_run*.csv | grep -v '_conv\|_front\|_spikes' | head -1)
+# Se evitan las tuberías con `head -1`: con muchos archivos, `head` cierra la tubería, `grep`/`ls` mueren
+# por SIGPIPE y `set -e -o pipefail` aborta el script en silencio justo aquí (pasó con ~1000 archivos).
+first=""
+for f in "$TMPDIR"/*_run*.csv; do
+    case "$f" in *_conv.csv|*_front.csv|*_spikes.csv) continue ;; esac
+    first=$f; break
+done
+[[ -n "$first" ]] || { echo "ERROR: no hay corridas terminadas en $TMPDIR" >&2; exit 1; }
 head -1 "$first" > "$CSVFILE"
 for f in "$TMPDIR"/*.csv; do
     [[ "$f" == *_conv.csv || "$f" == *_front.csv || "$f" == *_spikes.csv ]] && continue
@@ -297,7 +304,10 @@ for f in "$TMPDIR"/*.csv; do
 done >> "$CSVFILE"
 
 # Merge convergence history
-first_conv=$(ls "$TMPDIR"/*_conv.csv 2>/dev/null | head -1)
+first_conv=""
+for f in "$TMPDIR"/*_conv.csv; do
+    [[ -f "$f" ]] && { first_conv=$f; break; }
+done
 if [[ -n "$first_conv" ]]; then
     head -1 "$first_conv" > "$CONVFILE"
     for f in "$TMPDIR"/*_conv.csv; do
