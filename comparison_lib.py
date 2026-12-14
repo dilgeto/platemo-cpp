@@ -345,9 +345,12 @@ def load_all_runs_best_accuracy(fronts_dir: Path, algo: str, ds: int, nhidden: i
     seed, f1_complexity y f2_train_error de la solución de mejor accuracy, y front_size
     (cantidad de soluciones no dominadas de esa corrida).
 
-    Asegura (no asume silenciosamente) que los seeds derivados de `run{K}` -> BASE_SEED+K
-    coinciden exactamente con `expected_seeds` (los seeds reales de results.csv).
+    Los seeds se derivan de `run{K}` -> semilla_base+K, con semilla_base = el menor de
+    `expected_seeds` (100 en los datos archivados originales, 50 en las corridas de agosto), y se
+    asegura (no se asume silenciosamente) que coinciden exactamente con `expected_seeds` (los
+    seeds reales de results.csv).
     """
+    base_seed = min(expected_seeds)
     pattern = re.compile(rf"^{re.escape(ALGO_LABELS[algo])}_ds{ds}_nh{nhidden}_run(\d+)_front\.csv$")
     rows = []
     derived_seeds = set()
@@ -356,7 +359,7 @@ def load_all_runs_best_accuracy(fronts_dir: Path, algo: str, ds: int, nhidden: i
         if not m:
             continue
         run_idx = int(m.group(1))
-        seed = BASE_SEED + run_idx
+        seed = base_seed + run_idx
         derived_seeds.add(seed)
         front_df = load_front_csv(f)
         best = extract_best_accuracy_row(front_df)
