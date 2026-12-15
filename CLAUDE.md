@@ -298,6 +298,7 @@ los empates comparten rango y gana el primer candidato sorteado.
 - `tools/organizar_resultados.py` — ordena resultados de `run_experiments.sh` en
   `results_tesis/` (`--agregar`, `--destino`, `--min-corridas`); recupera tandas
   interrumpidas desde `tmp_runs/`.
+- `tools/verificar_hebras.sh` — comprueba que HV y frente no dependen del número de hebras.
 - `tools/reevaluar_frente.cpp` — corre un algoritmo y re-evalúa su frente final con otras
   semillas y en prueba (sirve para medir el efecto de los empates).
 - `compare_multi.py`, `plot_hv.py`, `extract_best_params.py` (genera `params_table.sh` desde
@@ -328,6 +329,21 @@ los empates comparten rango y gana el primer candidato sorteado.
   con ~1000 archivos (SIGPIPE con `set -o pipefail`); ya corregido y verificado en el clúster.
 - `run_bayesian_search.sh`: `OUTDIR` fijo reanuda (`TRIALS` es el total por estudio),
   `TRIAL_JOBS`, `NHIDDENS_LIST`; `TIMEOUT=0` (sin límite) por defecto.
+- `run_experiments.sh` con `COMBOS_FILE=<archivo>` (líneas `ALGORITMO DATASET`) lanza esa lista exacta
+  en **una sola cola** (carga constante: los tiempos de reloj son comparables entre combinaciones y no
+  quedan colas ociosas); `lanzar_faltantes.sh finales` lo usa. `results.csv` trae desde entonces las
+  columnas `omp_threads` y `jobs` (las corridas anteriores no las tienen: no mezclar ambas en una
+  misma carpeta al reanudar). Los tiempos solo se comparan entre corridas con las mismas `jobs` y
+  `omp_threads` lanzadas en la misma cola; para los tiempos del paper conviene un experimento
+  dedicado (configuración fija, carga constante).
+- El resultado no depende de las hebras (comprobado con S-NSGA-II en ds1 con 1, 2, 4 y 8). Falta
+  comprobarlo en MOEA-CKF (Eigen con OpenMP) en el clúster: `./tools/verificar_hebras.sh` (por
+  defecto MOEACKF, ds1, 40 ocultas, 4000 evaluaciones, 1/4/16 hebras; compara HV y frente byte a
+  byte). La prueba en Iris solo valida la mecánica: sus matrices son demasiado chicas para que
+  Eigen use varias hebras.
+- `extract_best_params.py` acepta varias carpetas (la última prevalece: `lanzar_faltantes.sh tablas`
+  pone `cluster_ds8` al final por S-ECSO ds8) y `organizar_resultados.py --agregar` acepta
+  `--datasets` (p. ej. separar ds8 con `--destino`).
 - Las semillas de las corridas finales son 50–80 (`SEED=50` por defecto): para emparejar con
   los datos existentes no cambiarlas.
 - Nada de lo anterior está commiteado (ver pendientes).

@@ -15,7 +15,7 @@
 #   ./lanzar_faltantes.sh listar      # qué falta y con qué presupuesto
 #   ./lanzar_faltantes.sh busqueda    # búsqueda de todo lo que falta (con completo o todos: busqueda 1 y busqueda 2)
 #   ./lanzar_faltantes.sh tablas      # genera params_table.sh (y params_table_ds8.sh si hay ds8)
-#   ./lanzar_faltantes.sh finales     # 31 corridas de todo lo que falta
+#   ./lanzar_faltantes.sh finales     # 31 corridas de todo lo que falta, en una sola cola
 #   DRY_RUN=1 ./lanzar_faltantes.sh busqueda     # imprime los comandos sin ejecutarlos
 #
 # Hebras: cada búsqueda ocupa JOBS × (nº de tamaños de red) × OMP_NUM_THREADS; se ajustan con
@@ -121,21 +121,34 @@ busqueda)
     wait
     ;;
 tablas)
-    cmd=("$VENV" extract_best_params.py "$BO_DIR" --out params_table.sh)
+    # Una sola tabla: si hay ds8, su carpeta va al final para que prevalezca (S-ECSO ds8 tiene dos estudios).
+    dirs=("$BO_DIR"); if [[ -n "$FALTA_8" ]]; then dirs+=("$BO_DIR_DS8"); fi
+    cmd=("$VENV" extract_best_params.py "${dirs[@]}" --out params_table.sh)
     echo "+ ${cmd[*]}"; if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}" | tail -3; fi
-    if [[ -n "$FALTA_8" ]]; then
-        cmd=("$VENV" extract_best_params.py "$BO_DIR_DS8" --out params_table_ds8.sh)
-        echo "+ ${cmd[*]}"; if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}" | tail -3; fi
-    fi
     ;;
 finales)
-    # De mayor a menor costo. ds8 usa su propia tabla de parámetros.
-    for ds in 3 4 8 1 2 7; do
-        v=FALTA_$ds; t=$PWD/params_table.sh; [[ "$ds" == 8 ]] && t=$PWD/params_table_ds8.sh
-        fin "$ds" "${!v}" "$t"
+    # Una sola cola con todas las combinaciones, de mayor a menor costo (carga constante: tiempos comparables).
+    lineas=""
+    for ds in 3 8 4 1 2 7; do
+        v=FALTA_$ds; algos=${!v}
+        [[ -n "$algos" ]] || continue
+        if [[ "$ds" == 8 && "$algos" == *MOEACKF* ]]; then algos="MOEACKF ${algos/MOEACKF /}"; fi   # la más lenta, primero
+        for a in $algos; do lineas+="$a $ds"$'\n'; done
     done
-    echo "Para ordenarlas: python3 tools/organizar_resultados.py --agregar $FIN_DIR/<carpeta> ... (una por dataset)."
-    if [[ -n "$FALTA_8" ]]; then echo "Las de S-ECSO en ds8 reemplazan a las anteriores: usa --destino normal_results_ds8 para no pisarlas."; fi
+    COMBOS="$FIN_DIR/combos_$(date +%Y%m%d_%H%M%S).txt"
+    echo "Cola de $(grep -c . <<< "$lineas") combinaciones, 31 corridas cada una:"; sed 's/^/  /' <<< "${lineas%$'\n'}"
+    if [[ "$DRY_RUN" != 1 ]]; then mkdir -p "$FIN_DIR"; printf '%s' "$lineas" > "$COMBOS"; fi
+    cmd=(env COMBOS_FILE="$COMBOS" NHIDDENS_LIST=40 RUNS=31 JOBS=90 OMP_THREADS=5 OMP_WAIT_POLICY=passive
+         PARAMS_TABLE="$PWD/params_table.sh" OUTDIR="$FIN_DIR" ./run_experiments.sh)
+    echo "+ ${cmd[*]}"
+    if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}"; fi
+    echo "Para ordenarlas (una sola carpeta con fecha en $FIN_DIR):"
+    if [[ -n "$FALTA_8" ]]; then
+        echo "  python3 tools/organizar_resultados.py --agregar $FIN_DIR/<carpeta> --datasets 1 2 3 4 7"
+        echo "  python3 tools/organizar_resultados.py --agregar $FIN_DIR/<carpeta> --datasets 8 --destino normal_results_ds8   # no pisa S-ECSO con 10000"
+    else
+        echo "  python3 tools/organizar_resultados.py --agregar $FIN_DIR/<carpeta>"
+    fi
     ;;
 *)
     sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'

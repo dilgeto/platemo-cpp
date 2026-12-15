@@ -75,7 +75,7 @@ def build(src: Path, out: Path, table: dict, suffix: str):
         print(f"  {d.relative_to(out.parent)}: 31 corridas, HV mediana {df.hv.median():.4f}  <- {folder}")
 
 
-def agregar(folders, out: Path, tipo: str, min_runs: int, destino: str = None):
+def agregar(folders, out: Path, tipo: str, min_runs: int, destino: str = None, datasets=None):
     """Copia al formato estándar las combinaciones algoritmo-dataset de cada carpeta de run_experiments.sh."""
     base = out / (destino or ("bootstrap_results" if tipo == "bootstrap" else "normal_results"))
     suffix = "_bs" if tipo == "bootstrap" else ""
@@ -90,6 +90,8 @@ def agregar(folders, out: Path, tipo: str, min_runs: int, destino: str = None):
                 print(f"  {folder}: sin results.csv ni corridas en tmp_runs, se omite"); continue
             df = pd.concat([pd.read_csv(f) for f in runs])
         for (algo, ds), g in df.groupby([df.algo.str.lower(), df.dataset]):
+            if datasets and int(ds) not in datasets:
+                continue
             n = g.seed.nunique()
             if n < min_runs:
                 print(f"  ADVERTENCIA {algo} ds{ds} en {folder.name}: {n} corridas (< {min_runs}); no se incorpora"); continue
@@ -111,10 +113,11 @@ if __name__ == "__main__":
     ap.add_argument("--agregar", nargs="+", help="carpetas de run_experiments.sh a incorporar")
     ap.add_argument("--tipo", choices=["normal", "bootstrap"], default="normal")
     ap.add_argument("--min-corridas", type=int, default=31)
+    ap.add_argument("--datasets", type=int, nargs="+", help="incorporar solo estos datasets (p. ej. separar ds8)")
     ap.add_argument("--destino", help="subcarpeta de --out donde guardar (por defecto normal_results o bootstrap_results); "
                                       "útil para repeticiones que no deben pisar las corridas originales")
     a = ap.parse_args(); src, out = Path(a.src), Path(a.out)
     if a.agregar:
-        agregar(a.agregar, out, a.tipo, a.min_corridas, a.destino); raise SystemExit
+        agregar(a.agregar, out, a.tipo, a.min_corridas, a.destino, a.datasets); raise SystemExit
     print("normal_results"); build(src, out / "normal_results", NORMAL, "")
     print("bootstrap_results"); build(src, out / "bootstrap_results", BOOTSTRAP, "_bs")

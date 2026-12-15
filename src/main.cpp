@@ -1,3 +1,5 @@
+#include <omp.h>
+#include <cstdlib>
 #include "core/Problem.hpp"
 #include "core/Solution.hpp"
 #include "core/AlgoConfig.hpp"
@@ -483,7 +485,7 @@ int main(int argc, char* argv[]) {
             if (csvf.is_open()) {
                 csvf.seekp(0, std::ios::end);
                 if (csvf.tellp() == 0)
-                    csvf << "algo,problem,dataset,nhidden,popsize,maxfe,run,seed,hv,time_s,fe_used,evals\n";
+                    csvf << "algo,problem,dataset,nhidden,popsize,maxfe,run,seed,hv,time_s,fe_used,evals,omp_threads,jobs\n";
                 csvf << cfg.algorithm << ","
                      << cfg.problem   << ","
                      << cfg.dataNo    << ","
@@ -495,7 +497,9 @@ int main(int argc, char* argv[]) {
                      << std::fixed << std::setprecision(6) << hvScore << ","
                      << std::setprecision(4) << elapsed    << ","
                      << prob.FE       << ","
-                     << prob.evalCount << "\n";
+                     << prob.evalCount << ","
+                     << omp_get_max_threads() << ","
+                     << (std::getenv("RUN_JOBS") ? std::getenv("RUN_JOBS") : "") << "\n";
             }
         }
 

@@ -12,6 +12,7 @@ OUTDIR=${OUTDIR:-./results}
 # RESUME_DIR=<carpeta de una tanda interrumpida> la continúa: se salta las corridas ya terminadas
 # y repite solo las que faltan (las demás variables deben ser las mismas que en el lanzamiento original).
 RESUME_DIR=${RESUME_DIR:-}
+COMBOS_FILE=${COMBOS_FILE:-}
 if [[ -n "$RESUME_DIR" && ! -d "$RESUME_DIR/tmp_runs" ]]; then
     echo "ERROR: RESUME_DIR=$RESUME_DIR no tiene tmp_runs/ (¿ya terminó y se fusionó?)." >&2; exit 1
 fi
@@ -294,21 +295,36 @@ export DT ENCODING_DUR EVAL_DUR MAX_RATE REFRAC
 export BINARY_OUTPUTS FITNESS_MODE ENCODER ACCURACY_THRESHOLD SAVE_SPIKES
 export BOOTSTRAP_EVAL BOOTSTRAP_N BOOTSTRAP_SIZE BOOTSTRAP_SIZE_PCT
 export OMP_THREADS MAXFE_OVERRIDE
+export RUN_JOBS=$JOBS   # el binario lo anota en results.csv (columna jobs) junto con omp_threads
 
 # Lista de trabajos: solo combinaciones habilitadas en algorithms.sh.
+# Con COMBOS_FILE (líneas "ALGORITMO DATASET", # para comentarios) se lanza esa lista exacta de
+# combinaciones en una sola cola, en el orden dado, en vez del producto ALGOS_LIST × DATASETS_LIST:
+# la carga se mantiene constante (los tiempos de reloj son comparables entre combinaciones) y se
+# evitan las colas ociosas de varios lanzamientos separados. Pon primero las más largas.
 JOBS_FILE=$RUN_DIR/jobs.txt
 : > "$JOBS_FILE"
-for a in "${ALGOS[@]}"; do
-    for d in "${DATASETS[@]}"; do
-        if ! algo_supports "$a" "$d"; then
-            echo "AVISO: $a no está habilitado para ds$d (ver algorithms.sh); se omite." >&2
-            continue
-        fi
-        for nh in "${NHIDDENS[@]}"; do
-            for r in $(seq 0 $(( RUNS - 1 ))); do echo "$a $d $nh $r" >> "$JOBS_FILE"; done
-        done
+add_jobs() {  # add_jobs <algoritmo> <dataset>
+    local a=$1 d=$2
+    if ! algo_supports "$a" "$d"; then
+        echo "AVISO: $a no está habilitado para ds$d (ver algorithms.sh); se omite." >&2
+        return 0
+    fi
+    for nh in "${NHIDDENS[@]}"; do
+        for r in $(seq 0 $(( RUNS - 1 ))); do echo "$a $d $nh $r" >> "$JOBS_FILE"; done
     done
-done
+}
+if [[ -n "$COMBOS_FILE" ]]; then
+    [[ -f "$COMBOS_FILE" ]] || { echo "ERROR: no existe COMBOS_FILE=$COMBOS_FILE" >&2; exit 1; }
+    cp "$COMBOS_FILE" "$RUN_DIR/combos.txt"
+    while read -r a d _; do
+        if [[ -n "$a" && "$a" != \#* ]]; then add_jobs "$a" "$d"; fi
+    done < "$COMBOS_FILE"
+else
+    for a in "${ALGOS[@]}"; do
+        for d in "${DATASETS[@]}"; do add_jobs "$a" "$d"; done
+    done
+fi
 total=$(wc -l < "$JOBS_FILE")
 echo "Output directory: $RUN_DIR"
 echo "Launching $total jobs with --jobs $JOBS ..."
