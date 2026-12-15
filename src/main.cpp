@@ -10,6 +10,7 @@
 #include "algorithms/slmea/SLMEA.hpp"
 #include "algorithms/tssparseea/TSSparseEA.hpp"
 #include "algorithms/dkca/DKCA.hpp"
+#include "algorithms/sparseea2/SparseEA2.hpp"
 #include "metrics/HV.hpp"
 #include "utils/Random.hpp"
 #include "utils/NDSort.hpp"
@@ -72,9 +73,9 @@ void printHelp(const char* prog) {
     std::cout << "Usage: " << prog << " [options]\n"
               << "Options:\n"
               << "  --algo      <name>             MOEACKF (default), SNSGAII, PMMOEA, SECSO,\n"
-              << "                                 SLMEA, TSSPARSEEA or DKCA\n"
+              << "                                 SLMEA, TSSPARSEEA, DKCA or SPARSEEA2\n"
               << "  --problem   <SparseNN|SparseSNN> Problem (default: SparseNN)\n"
-              << "  --dataset   <1-11>             Dataset number (default: 1)\n"
+              << "  --dataset   <1-13>             Dataset number (default: 1)\n"
               << "  --nhidden   <int>              Hidden layer size (default: 20)\n"
               << "  --popsize   <int>              Population size (default: 100)\n"
               << "  --maxfe     <int>              Max evaluations (default: 10000)\n"
@@ -461,6 +462,8 @@ int main(int argc, char* argv[]) {
             finalPop = TSSPARSEEA(prob, cfg.verbose, cfg.acfg);
         } else if (cfg.algorithm == "DKCA") {
             finalPop = DKCA(prob, cfg.verbose, cfg.acfg);
+        } else if (cfg.algorithm == "SPARSEEA2") {
+            finalPop = SPARSEEA2(prob, cfg.verbose, cfg.acfg);
         } else {
             std::cerr << "Unknown algorithm: " << cfg.algorithm << "\n";
             return 1;

@@ -32,10 +32,11 @@ from scipy.stats import friedmanchisquare, wilcoxon
 import comparison_lib as lib
 
 NAMES = {"moeackf": "MOEA-CKF", "snsgaii": "S-NSGA-II", "tssparseea": "TS-SparseEA", "pmmoea": "PM-MOEA",
-         "dkca": "DKCA", "secso": "S-ECSO", "slmea": "SLMEA"}
+         "dkca": "DKCA", "secso": "S-ECSO", "slmea": "SLMEA", "sparseea2": "SparseEA2"}
 COLORS = {"tssparseea": "#4C72B0", "pmmoea": "#DD8452", "dkca": "#55A868", "secso": "#C44E52",
-          "slmea": "#8172B3", "snsgaii": "#937860", "moeackf": "#DA8BC3"}
-DS_NAMES = {**lib.DS_NAMES, 7: "Ecoli", 8: "Movement Libras", 9: "Colon", 10: "Madelon", 11: "BASEHOCK"}
+          "slmea": "#8172B3", "snsgaii": "#937860", "moeackf": "#DA8BC3", "sparseea2": "#64B5CD"}
+DS_NAMES = {**lib.DS_NAMES, 7: "Ecoli", 8: "Movement Libras", 9: "Colon", 10: "Madelon", 11: "BASEHOCK",
+            12: "Hill Valley", 13: "LSVT"}
 METRICS = [  # clave, etiqueta, mayor_es_mejor
     ("hv", "Hipervolumen (HV)", True),
     ("complexity", "Complejidad de la mejor red (frac. de pesos activos)", False),

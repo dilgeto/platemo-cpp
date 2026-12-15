@@ -31,7 +31,7 @@ from analyze_network import (
 ALGO_LABELS = {
     "moeackf": "MOEACKF", "snsgaii": "SNSGAII",
     "tssparseea": "TSSPARSEEA", "pmmoea": "PMMOEA", "dkca": "DKCA",
-    "secso": "SECSO", "slmea": "SLMEA",
+    "secso": "SECSO", "slmea": "SLMEA", "sparseea2": "SPARSEEA2",
 }
 DS_DISPLAY = {1: "Statlog Australian", 2: "Climate", 3: "Statlog German", 4: "Sonar"}
 LEGIBLE_DATASETS = {1, 2, 3}  # nFeatures <= 40 -> plot_network_graph draws a full diagram

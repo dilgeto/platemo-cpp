@@ -16,6 +16,7 @@
 #include "../include/algorithms/slmea/SLMEA.hpp"
 #include "../include/algorithms/tssparseea/TSSparseEA.hpp"
 #include "../include/algorithms/dkca/DKCA.hpp"
+#include "../include/algorithms/sparseea2/SparseEA2.hpp"
 
 #include <chrono>
 #include <iostream>
@@ -61,7 +62,7 @@ public:
 int main(int argc, char** argv) {
     if (argc < 4) {
         std::cerr << "Uso: " << argv[0] << " <D> <N> <maxFE> [ALGO...]\n"
-                  << "ALGO: MOEACKF SNSGAII PMMOEA SECSO SLMEA TSSPARSEEA DKCA "
+                  << "ALGO: MOEACKF SNSGAII PMMOEA SECSO SLMEA TSSPARSEEA DKCA SPARSEEA2 "
                      "(por defecto MOEACKF SNSGAII)\n";
         return 1;
     }
@@ -87,6 +88,7 @@ int main(int argc, char** argv) {
         else if (algo == "SLMEA")      SLMEA(prob, false, AlgoConfig{});
         else if (algo == "TSSPARSEEA") TSSPARSEEA(prob, false, AlgoConfig{});
         else if (algo == "DKCA")       DKCA(prob, false, AlgoConfig{});
+        else if (algo == "SPARSEEA2")  SPARSEEA2(prob, false, AlgoConfig{});
         else { std::cerr << "Algoritmo desconocido: " << algo << "\n"; return 1; }
         auto t1 = std::chrono::high_resolution_clock::now();
         double total_s = std::chrono::duration<double>(t1 - t0).count();

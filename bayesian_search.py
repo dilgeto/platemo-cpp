@@ -51,7 +51,7 @@ _DATASET_FILENAMES = [
     "Dataset_NN_1.csv", "Dataset_NN_2.csv", "Dataset_NN_3.csv",
     "Dataset_NN_4.csv", "Dataset_NN_5.csv", "Dataset_NN_6.csv",
     "Dataset_NN_7.csv", "Dataset_NN_8.csv", "Dataset_NN_9.csv",
-    "Dataset_NN_10.csv", "Dataset_NN_11.csv",
+    "Dataset_NN_10.csv", "Dataset_NN_11.csv", "Dataset_NN_12.csv", "Dataset_NN_13.csv",
 ]
 
 
@@ -266,9 +266,9 @@ def main():
     # Fixed MOEA settings (not tuned by BO) — architecture is a trial hyperparameter
     parser.add_argument("--algo",    default="SNSGAII",
                         help="Algorithm: SNSGAII, MOEACKF, PMMOEA, SECSO, SLMEA, "
-                             "TSSPARSEEA or DKCA (default: SNSGAII)")
+                             "TSSPARSEEA, DKCA or SPARSEEA2 (default: SNSGAII)")
     parser.add_argument("--dataset", type=int, default=1,
-                        help="Dataset 1-11 (default: 1)")
+                        help="Dataset 1-13 (default: 1)")
     parser.add_argument("--popsize",    type=int, default=50,
                         help="Population size (default: 50)")
     parser.add_argument("--maxfe", type=int, default=2000,

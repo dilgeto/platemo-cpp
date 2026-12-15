@@ -92,6 +92,17 @@ MAXFE_DKCA_3=40000
 MAXFE_DKCA_4=40000
 MAXFE_DKCA_5=5000
 MAXFE_DKCA_6=5000
+
+MAXFE_SPARSEEA2_1=20000
+MAXFE_SPARSEEA2_2=20000
+MAXFE_SPARSEEA2_3=40000
+MAXFE_SPARSEEA2_4=40000
+MAXFE_SPARSEEA2_5=5000
+MAXFE_SPARSEEA2_6=5000
+# ds12 y ds13: 5·D (sondas de una variable, con 40 ocultas) + 100 + 3000, la regla de la tesis
+# aplicada a SparseEA2 (D=4120 y 12520); se mantienen ~30 generaciones tras las sondas.
+MAXFE_SPARSEEA2_12=23700
+MAXFE_SPARSEEA2_13=65700
 SEED=${SEED:-50}
 JOBS=${JOBS:-2}       # parallel processes — tune to number of physical cores
 # JOBS=6      # parallel processes — tune to number of physical cores

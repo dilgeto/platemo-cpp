@@ -22,7 +22,7 @@ from scipy import stats
 ALGO_LABELS = {
     "moeackf": "MOEACKF", "snsgaii": "SNSGAII",
     "tssparseea": "TSSPARSEEA", "pmmoea": "PMMOEA", "dkca": "DKCA",
-    "secso": "SECSO", "slmea": "SLMEA",
+    "secso": "SECSO", "slmea": "SLMEA", "sparseea2": "SPARSEEA2",
 }
 DEFAULT_PAIR = ("moeackf", "snsgaii")
 # Par de algoritmos que comparan los scripts compare_*.py. Por defecto, el de la tesis;

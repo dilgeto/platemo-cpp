@@ -19,7 +19,7 @@ from scipy.stats import wilcoxon
 import comparison_lib as lib
 
 NAMES = {"moeackf": "MOEA-CKF", "snsgaii": "S-NSGA-II", "tssparseea": "TS-SparseEA", "pmmoea": "PM-MOEA",
-         "dkca": "DKCA", "secso": "S-ECSO", "slmea": "SLMEA"}
+         "dkca": "DKCA", "secso": "S-ECSO", "slmea": "SLMEA", "sparseea2": "SparseEA2"}
 COLORS = ["#4C72B0", "#DD8452"]
 
 

@@ -14,6 +14,7 @@
 #include "../include/algorithms/slmea/SLMEA.hpp"
 #include "../include/algorithms/tssparseea/TSSparseEA.hpp"
 #include "../include/algorithms/dkca/DKCA.hpp"
+#include "../include/algorithms/sparseea2/SparseEA2.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -182,6 +183,7 @@ int main(int argc, char** argv) {
     else if (algo == "SLMEA")      pop = SLMEA(prob);
     else if (algo == "TSSPARSEEA") pop = TSSPARSEEA(prob);
     else if (algo == "DKCA")       pop = DKCA(prob);
+    else if (algo == "SPARSEEA2")  pop = SPARSEEA2(prob);
     else { std::fprintf(stderr, "Algoritmo desconocido: %s\n", algo.c_str()); return 1; }
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 

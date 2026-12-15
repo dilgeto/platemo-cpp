@@ -14,6 +14,7 @@
 #include <string>
 
 #include "algorithms/dkca/DKCA.hpp"
+#include "algorithms/sparseea2/SparseEA2.hpp"
 #include "algorithms/moeackf/MOEACKF.hpp"
 #include "algorithms/pmmoea/PMMOEA.hpp"
 #include "algorithms/secso/SECSO.hpp"
@@ -61,6 +62,7 @@ int main(int argc, char** argv) {
                    : algo == "PMMOEA" ? PMMOEA(p, false, ac)
                    : algo == "TSSPARSEEA" ? TSSPARSEEA(p, false, ac)
                    : algo == "DKCA" ? DKCA(p, false, ac)
+                   : algo == "SPARSEEA2" ? SPARSEEA2(p, false, ac)
                                       : SNSGAII(p, false, ac);
     Population front = getBest(pop);
 

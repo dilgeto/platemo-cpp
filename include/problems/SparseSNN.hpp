@@ -339,9 +339,11 @@ private:
             "Dataset_NN_9.csv",   // colon
             "Dataset_NN_10.csv",  // madelon
             "Dataset_NN_11.csv",  // BASEHOCK
+            "Dataset_NN_12.csv",  // Hill Valley (sin ruido)
+            "Dataset_NN_13.csv",  // LSVT
         };
-        if (dataNo < 1 || dataNo > 11)
-            throw std::runtime_error("SparseSNN: dataNo must be 1-11");
+        if (dataNo < 1 || dataNo > 13)
+            throw std::runtime_error("SparseSNN: dataNo must be 1-13");
 
         std::string fname = dataPath + "/" + filenames[dataNo - 1];
         std::ifstream file(fname);
