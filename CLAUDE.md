@@ -127,14 +127,19 @@ Experimentos pendientes:
   ~1,7 h) y 31 corridas ~0,5 h: ~1,5 h en total. Las finales van a `results_faltantes/`.
   `ALCANCE=ds1-4`: S-ECSO en ds1 y ds2 y SparseEA2 en ds1–4 (6 combinaciones; búsqueda ~2 h con 444
   hebras + 31 corridas ~1,5 h: ~3,5 h). La búsqueda de SparseEA2 que se detuvo se reanuda.
-  `ALCANCE=completo` (8 algoritmos en ds1–4, 7, 8; MOEA-CKF con `INCLUIR_CKF=1`) faltarían 22
-  combinaciones más repetir S-ECSO en ds8, ~11 h (~18 h con MOEA-CKF). Para ds8: **maxFE 30000 con
-  20 y 40 ocultas** (con 80, D=8480 y las sondas de una variable, 5·D=42400, agotan cualquier
-  presupuesto razonable; con 40, 5·D=21200 y 6·D=25440 caben); S-ECSO ds8 se repetiría (antes
-  10000, no comparable), con su búsqueda en `bo_results/cluster_ds8/` y `--destino
+  **`ALCANCE=todos`** (los 8 algoritmos, con MOEA-CKF y SLMEA, en ds1–4, 7 y 8; equivale a
+  `completo` + `INCLUIR_CKF=1`): faltan SLMEA en ds1–4 y, en ds7, S-NSGA-II, MOEA-CKF, TS-SparseEA,
+  PM-MOEA, DKCA, SparseEA2 y SLMEA; en ds8 los 8 (S-ECSO se repite). Estimado ~17 h con 450 hebras
+  (búsqueda ola 1 ~4,4 h, ola 2 ~8,3 h por el SVD serial de MOEA-CKF, finales ~3,5 h; sin MOEA-CKF
+  ~9 h). Para ds8: **maxFE 30000 con 20 y 40 ocultas** (con 80, D=8480 y las sondas de una variable,
+  5·D=42400, agotan cualquier presupuesto razonable; con 40, 5·D=21200 y 6·D=25440 caben); S-ECSO ds8
+  se repite (antes 10000, no comparable), con su búsqueda en `bo_results/cluster_ds8/` y `--destino
   normal_results_ds8` al ordenar. DKCA sigue sin ds4.
-- **SparseEA2** (ds4, ds12, ds13): falta validarlo contra el original, la búsqueda (60 trials)
-  y las 31 corridas. Presupuestos (regla de la tesis: 5·D con D del tamaño mayor + 100 + 3000):
+- **SparseEA2:** ds1–ds4 listos (búsqueda de 60 trials en `bo_results/cluster/` y 31 corridas en
+  `results_faltantes/`, aún sin ordenar en `results_tesis/`; S-ECSO ds1 y ds2 también). ds12 (4/60
+  trials) y ds13 (2/60) quedaron interrumpidos: se reanudan con el mismo comando; trials de ~6,4 y
+  ~7,7 min con 60 hebras por proceso (mejor que el estimado). Falta validarlo contra el original.
+- **SparseEA2** (ds12, ds13): falta la búsqueda (60 trials) y las 31 corridas. Presupuestos (regla de la tesis: 5·D con D del tamaño mayor + 100 + 3000):
   búsqueda ds4 28300 (ya usado), ds12 **44300**, ds13 **128300**; finales (40 ocultas) ya en
   `run_experiments.sh`: ds4 40000, ds12 23700, ds13 65700. Costo estimado (de 8 evaluaciones,
   orden de magnitud): ~2000 horas-núcleo por estudio en ds12 y ds13, ~300 en ds4; con ~410

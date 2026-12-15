@@ -137,7 +137,7 @@ def analyze(data: dict, ds: int, alpha: float):
 
 # ----------------------------------------------------------------------------- figuras
 
-def fig_hv(all_data: dict, out: Path, fried: pd.DataFrame, key: str = "hv", ylabel: str = "Hipervolumen (HV)",
+def fig_hv(all_data: dict, out: Path, fried: pd.DataFrame, key: str = "hv", ylabel: str = "Hypervolume (HV)",
            name: str = "hv_boxplot.png"):
     dss = sorted(all_data)
     ncols = min(3, len(dss)); nrows = -(-len(dss) // ncols)
@@ -155,7 +155,7 @@ def fig_hv(all_data: dict, out: Path, fried: pd.DataFrame, key: str = "hv", ylab
         ax.set_xticks(range(1, len(w.columns) + 1))
         ax.set_xticklabels([NAMES[a] for a in w.columns], rotation=25, ha="right")
         row = fried[(fried.dataset == ds) & (fried.metric == key)] if len(fried) else fried
-        title = f"ds{ds} {DS_NAMES.get(ds, '')}"
+        title = f"{DS_NAMES.get(ds, f'ds{ds}')} (ds{ds})"
         if len(row):
             title += f"\nFriedman p = {row.p.iloc[0]:.2g}"
         ax.set_title(title, fontsize=11); ax.grid(axis="y", alpha=0.3)
@@ -180,12 +180,12 @@ def fig_fronts(results_dir: Path, ds: int, algos: list[str], out: Path) -> list[
         f = fronts[a][0]
         ax.scatter(f[:, 0], f[:, 1], s=36, color=COLORS[a], label=NAMES[a], zorder=3)
         ax.step(f[:, 0], f[:, 1], where="post", color=COLORS[a], alpha=0.6, linewidth=1.2, zorder=2)
-    ax.set_xlabel("f1: complejidad (fracción de pesos activos)"); ax.set_ylabel("f2: error de entrenamiento")
+    ax.set_xlabel("$f_1$: complexity (fraction of active weights)"); ax.set_ylabel("$f_2$: training error")
     allp = np.vstack([fronts[a][0] for a in algos])
     ax.set_xlim(-0.01, allp[:, 0].max() * 1.12 + 0.005)
     ax.set_ylim(max(0.0, allp[:, 1].min() - 0.05), min(1.02, allp[:, 1].max() * 1.08 + 0.03))
     ax.grid(True, linestyle="--", alpha=0.4); ax.legend()
-    ax.set_title(f"Frente combinado (unión no dominada) — {DS_NAMES.get(ds, ds)}\n(ejes ajustados a los datos)", fontsize=11)
+    ax.set_title(f"Combined non-dominated front — {DS_NAMES.get(ds, ds)}", fontsize=11)
     fig.tight_layout(); fig.savefig(out / f"ds{ds}_combined_front.png", dpi=170, bbox_inches="tight"); plt.close(fig)
     lines = [f"## Dataset {ds} ({DS_NAMES.get(ds, ds)}) — frente combinado\n", "| Algoritmo | Puntos del frente combinado |", "|---|---|"]
     lines += [f"| {NAMES[a]} | {len(fronts[a][0])} |" for a in algos]
@@ -202,8 +202,8 @@ def fig_fronts(results_dir: Path, ds: int, algos: list[str], out: Path) -> list[
     fig, ax = plt.subplots(figsize=(7.5, 4.6))
     for a in algos:
         ax.plot([b.mid for b in bands], [med.loc[b].get(a, np.nan) for b in bands], marker="o", color=COLORS[a], label=NAMES[a])
-    ax.set_xlabel("Complejidad (centro de la banda)"); ax.set_ylabel("Error de entrenamiento mediano")
-    ax.set_title(f"Error por banda de complejidad — {DS_NAMES.get(ds, ds)}"); ax.grid(True, linestyle="--", alpha=0.4); ax.legend()
+    ax.set_xlabel("Complexity (band centre, fraction of active weights)"); ax.set_ylabel("Median training error")
+    ax.set_title(f"Training error by complexity band — {DS_NAMES.get(ds, ds)}"); ax.grid(True, linestyle="--", alpha=0.4); ax.legend()
     fig.tight_layout(); fig.savefig(out / f"ds{ds}_complexity_bands.png", dpi=170, bbox_inches="tight"); plt.close(fig)
     return lines + [f"\n![frente](ds{ds}_combined_front.png) ![bandas](ds{ds}_complexity_bands.png)\n"]
 
@@ -220,12 +220,12 @@ def fig_convergence(results_dir: Path, ds: int, algos: list[str], out: Path):
         all_curves.append(curves)
         ax.plot(grid, np.median(curves, axis=0), color=COLORS[a], label=NAMES[a], linewidth=1.6)
         ax.fill_between(grid, np.percentile(curves, 10, axis=0), np.percentile(curves, 90, axis=0), color=COLORS[a], alpha=0.15)
-    ax.set_xlabel("Evaluaciones de función (FE)"); ax.set_ylabel("HV (mediana y banda P10–P90)")
-    ax.set_title(f"Convergencia — {DS_NAMES.get(ds, ds)}"); ax.legend(loc="lower right"); ax.grid(True, linestyle="--", alpha=0.4)
+    ax.set_xlabel("Function evaluations (FE)"); ax.set_ylabel("HV (median and P10–P90 band)")
+    ax.set_title(f"Convergence — {DS_NAMES.get(ds, ds)}"); ax.legend(loc="lower right"); ax.grid(True, linestyle="--", alpha=0.4)
     late = np.concatenate([np.median(c, axis=0)[grid > 0.05 * maxfe] for c in all_curves])
     top = max(c.max() for c in all_curves)
     ax.set_ylim(late.min() - 0.04, top + 0.02)  # el arranque (HV casi 0 en algunos) queda fuera del recuadro
-    ax.text(0.01, 0.01, "eje y acotado: el HV inicial de algunos algoritmos queda bajo el recuadro", transform=ax.transAxes, fontsize=7, color="gray")
+    ax.text(0.01, 0.01, "y-axis truncated: the initial HV of some algorithms lies below the plotted range", transform=ax.transAxes, fontsize=7, color="gray")
     fig.tight_layout(); fig.savefig(out / f"ds{ds}_convergence.png", dpi=170, bbox_inches="tight"); plt.close(fig)
 
 
@@ -254,7 +254,7 @@ def main():
         print(f"ds{ds}: {', '.join(NAMES[a] for a in present)} ({len(common)} corridas pareadas)")
     fried_df = pd.DataFrame(fried)
     fig_hv(all_data, args.out, fried_df)
-    fig_hv(all_data, args.out, fried_df, key="time_s", ylabel="Tiempo de ejecución (s)", name="time_boxplot.png")
+    fig_hv(all_data, args.out, fried_df, key="time_s", ylabel="Execution time (s)", name="time_boxplot.png")
     pd.DataFrame(desc).to_csv(args.out / "descriptivo.csv", index=False)
     fried_df.to_csv(args.out / "friedman.csv", index=False)
     pd.DataFrame(pairs).to_csv(args.out / "pares_wilcoxon_holm.csv", index=False)
