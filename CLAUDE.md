@@ -125,6 +125,8 @@ Experimentos pendientes:
   S-NSGA-II, TS-SparseEA y PM-MOEA en ds7. Estimado (±40 %, modelo calibrado con los tiempos del
   clúster): búsqueda ~1 h con 420 hebras (`T_DS1`, `T_DS2`, `T_DS7` las ajustan; con 250 hebras
   ~1,7 h) y 31 corridas ~0,5 h: ~1,5 h en total. Las finales van a `results_faltantes/`.
+  `ALCANCE=ds1-4`: S-ECSO en ds1 y ds2 y SparseEA2 en ds1–4 (6 combinaciones; búsqueda ~2 h con 444
+  hebras + 31 corridas ~1,5 h: ~3,5 h). La búsqueda de SparseEA2 que se detuvo se reanuda.
   `ALCANCE=completo` (8 algoritmos en ds1–4, 7, 8; MOEA-CKF con `INCLUIR_CKF=1`) faltarían 22
   combinaciones más repetir S-ECSO en ds8, ~11 h (~18 h con MOEA-CKF). Para ds8: **maxFE 30000 con
   20 y 40 ocultas** (con 80, D=8480 y las sondas de una variable, 5·D=42400, agotan cualquier

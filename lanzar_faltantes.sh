@@ -3,6 +3,7 @@
 #
 # ALCANCE=reducido (por defecto): S-ECSO, S-NSGA-II, TS-SparseEA y PM-MOEA en ds1, ds2, ds3, ds4 y ds7.
 #   Faltan 5 combinaciones: S-ECSO en ds1 y ds2; S-NSGA-II, TS-SparseEA y PM-MOEA en ds7.
+# ALCANCE=ds1-4: S-ECSO en ds1 y ds2, y SparseEA2 en ds1, ds2, ds3 y ds4 (6 combinaciones).
 # ALCANCE=completo: los 8 algoritmos en ds1-4, 7 y 8 (sin ds5 ni ds6; DKCA no corre en ds4). Para ds8,
 #   S-ECSO se repite porque su presupuesto anterior (10000) no alcanza para las sondas de los demás.
 #   MOEA-CKF queda fuera salvo INCLUIR_CKF=1.
@@ -34,6 +35,11 @@ reducido)
     FALTA_7="SNSGAII TSSPARSEEA PMMOEA"; FALTA_8=""
     T_DS1=${T_DS1:-40}; T_DS2=${T_DS2:-40}; T_DS7=${T_DS7:-20}
     ;;
+ds1-4)
+    FALTA_1="SECSO SPARSEEA2"; FALTA_2="SECSO SPARSEEA2"; FALTA_3="SPARSEEA2"; FALTA_4="SPARSEEA2"
+    FALTA_7=""; FALTA_8=""
+    T_DS1=${T_DS1:-20}; T_DS2=${T_DS2:-20}; T_DS3=${T_DS3:-40}; T_DS4=${T_DS4:-28}
+    ;;
 completo)
     FALTA_1="SECSO SLMEA SPARSEEA2"; FALTA_2="SECSO SLMEA SPARSEEA2"
     FALTA_3="SLMEA SPARSEEA2"; FALTA_4="SLMEA SPARSEEA2"
@@ -45,7 +51,7 @@ completo)
     fi
     T_DS1=${T_DS1:-10}; T_DS2=${T_DS2:-10}; T_DS7=${T_DS7:-5}
     ;;
-*) echo "ALCANCE debe ser reducido o completo" >&2; exit 1 ;;
+*) echo "ALCANCE debe ser reducido, ds1-4 o completo" >&2; exit 1 ;;
 esac
 
 # Lanza una búsqueda en segundo plano: bo <ds> <maxFE> "<ocultas>" <hebras/proceso> "<algoritmos>" [trials en paralelo] [carpeta]
@@ -80,11 +86,14 @@ listar)
     echo "(las corridas finales usan 40 ocultas y los maxFE de run_experiments.sh)"
     ;;
 busqueda)
-    if [[ "$ALCANCE" == reducido ]]; then
-        # 1×3×T_DS1 + 1×3×T_DS2 + 3×3×T_DS7 = 420 hebras con los valores por defecto
+    if [[ "$ALCANCE" != completo ]]; then
+        # reducido: 1×3×T_DS1 + 1×3×T_DS2 + 3×3×T_DS7 = 420 hebras con los valores por defecto
+        # ds1-4: 2×3×20 + 2×3×20 + 1×3×40 + 1×3×28 = 444 hebras
         bo 1 9900  "20 40 80" "$T_DS1" "$FALTA_1"
         bo 2 11500 "20 40 80" "$T_DS2" "$FALTA_2"
-        bo 7 10000 "20 40 80" "$T_DS7" "$FALTA_7"
+        bo 3 13900 "20 40 80" "${T_DS3:-40}" "$FALTA_3"
+        bo 4 28300 "20 40 80" "${T_DS4:-28}" "$FALTA_4"
+        bo 7 10000 "20 40 80" "${T_DS7:-20}" "$FALTA_7"
     else
         case "${2:-}" in
         1)  # 3×3×10 + 3×3×10 + 2×3×20 + 2×3×14 + 6×3×5 = 474 hebras (con MOEA-CKF, 7×3×5: 489)
