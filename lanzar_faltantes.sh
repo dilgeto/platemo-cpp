@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# lanzar_faltantes.sh — completa combinaciones algoritmo × dataset que faltan.
+#
+# ALCANCE=reducido (por defecto): S-ECSO, S-NSGA-II, TS-SparseEA y PM-MOEA en ds1, ds2, ds3, ds4 y ds7.
+#   Faltan 5 combinaciones: S-ECSO en ds1 y ds2; S-NSGA-II, TS-SparseEA y PM-MOEA en ds7.
+# ALCANCE=completo: los 8 algoritmos en ds1-4, 7 y 8 (sin ds5 ni ds6; DKCA no corre en ds4). Para ds8,
+#   S-ECSO se repite porque su presupuesto anterior (10000) no alcanza para las sondas de los demás.
+#   MOEA-CKF queda fuera salvo INCLUIR_CKF=1.
+# Cada combinación necesita su búsqueda de hiperparámetros (60 trials) y sus 31 corridas finales.
+#
+# Uso (desde platemo-cpp, dentro de tmux):
+#   ./lanzar_faltantes.sh listar      # qué falta y con qué presupuesto
+#   ./lanzar_faltantes.sh busqueda    # búsqueda de todo lo que falta (con ALCANCE=completo: busqueda 1 y busqueda 2)
+#   ./lanzar_faltantes.sh tablas      # genera params_table.sh (y params_table_ds8.sh si hay ds8)
+#   ./lanzar_faltantes.sh finales     # 31 corridas de todo lo que falta
+#   DRY_RUN=1 ./lanzar_faltantes.sh busqueda     # imprime los comandos sin ejecutarlos
+#
+# Hebras: cada búsqueda ocupa JOBS × (nº de tamaños de red) × OMP_NUM_THREADS; se ajustan con
+# T_DS1, T_DS2, T_DS7 (reducido). Se reanuda repitiendo el mismo comando (TRIALS es el total por estudio).
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
+DRY_RUN=${DRY_RUN:-0}
+ALCANCE=${ALCANCE:-reducido}
+INCLUIR_CKF=${INCLUIR_CKF:-0}
+VENV=${VENV:-../.venv/bin/python}
+BO_DIR=${BO_DIR:-$PWD/bo_results/cluster}
+BO_DIR_DS8=${BO_DIR_DS8:-$PWD/bo_results/cluster_ds8}   # ds8 aparte: S-ECSO ya tiene un estudio de ds8 con otro presupuesto
+FIN_DIR=${FIN_DIR:-$PWD/results_faltantes}
+
+case "$ALCANCE" in
+reducido)
+    FALTA_1="SECSO"; FALTA_2="SECSO"; FALTA_3=""; FALTA_4=""
+    FALTA_7="SNSGAII TSSPARSEEA PMMOEA"; FALTA_8=""
+    T_DS1=${T_DS1:-40}; T_DS2=${T_DS2:-40}; T_DS7=${T_DS7:-20}
+    ;;
+completo)
+    FALTA_1="SECSO SLMEA SPARSEEA2"; FALTA_2="SECSO SLMEA SPARSEEA2"
+    FALTA_3="SLMEA SPARSEEA2"; FALTA_4="SLMEA SPARSEEA2"
+    FALTA_7="SNSGAII TSSPARSEEA PMMOEA DKCA SLMEA SPARSEEA2"
+    FALTA_8="SNSGAII TSSPARSEEA PMMOEA DKCA SECSO SLMEA SPARSEEA2"
+    if [[ "$INCLUIR_CKF" == 1 ]]; then
+        FALTA_7="SNSGAII MOEACKF TSSPARSEEA PMMOEA DKCA SLMEA SPARSEEA2"
+        FALTA_8="SNSGAII MOEACKF TSSPARSEEA PMMOEA DKCA SECSO SLMEA SPARSEEA2"
+    fi
+    T_DS1=${T_DS1:-10}; T_DS2=${T_DS2:-10}; T_DS7=${T_DS7:-5}
+    ;;
+*) echo "ALCANCE debe ser reducido o completo" >&2; exit 1 ;;
+esac
+
+# Lanza una búsqueda en segundo plano: bo <ds> <maxFE> "<ocultas>" <hebras/proceso> "<algoritmos>" [trials en paralelo] [carpeta]
+bo() {
+    local ds=$1 fe=$2 nh=$3 t=$4 algos=$5 tj=${6:-1} out=${7:-$BO_DIR}
+    [[ -n "$algos" ]] || return 0
+    local n; n=$(wc -w <<< "$algos")
+    local cmd=(env ALGOS_LIST="$algos" DATASETS_LIST="$ds" MAXFE="$fe" NHIDDENS_LIST="$nh" TRIALS=60 MODE=mixed
+               JOBS="$n" TRIAL_JOBS="$tj" OMP_NUM_THREADS="$t" OMP_WAIT_POLICY=passive OUTDIR="$out" ./run_bayesian_search.sh)
+    echo "+ ds$ds: ${cmd[*]}"
+    if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}" & fi
+}
+
+# Lanza las 31 corridas de una combinación y espera: fin <ds> "<algoritmos>" <tabla de parámetros>
+fin() {
+    local ds=$1 algos=$2 tabla=$3
+    [[ -n "$algos" ]] || return 0
+    local cmd=(env ALGOS_LIST="$algos" DATASETS_LIST="$ds" NHIDDENS_LIST=40 RUNS=31 JOBS=90 OMP_THREADS=5
+               OMP_WAIT_POLICY=passive PARAMS_TABLE="$tabla" OUTDIR="$FIN_DIR" ./run_experiments.sh)
+    echo "+ ds$ds: ${cmd[*]}"
+    if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}"; fi
+}
+
+case "${1:-}" in
+listar)
+    echo "ALCANCE=$ALCANCE"
+    printf '%-4s %-8s %-11s %s\n' ds "maxFE" ocultas "algoritmos que faltan (búsqueda + 31 corridas)"
+    for fila in "1 9900 20_40_80" "2 11500 20_40_80" "3 13900 20_40_80" "4 28300 20_40_80" "7 10000 20_40_80" "8 30000 20_40"; do
+        set -- $fila; v=FALTA_$1
+        if [[ -n "${!v}" ]]; then printf '%-4s %-8s %-11s %s\n' "$1" "$2" "${3//_/ }" "${!v}"; fi
+    done
+    echo "(las corridas finales usan 40 ocultas y los maxFE de run_experiments.sh)"
+    ;;
+busqueda)
+    if [[ "$ALCANCE" == reducido ]]; then
+        # 1×3×T_DS1 + 1×3×T_DS2 + 3×3×T_DS7 = 420 hebras con los valores por defecto
+        bo 1 9900  "20 40 80" "$T_DS1" "$FALTA_1"
+        bo 2 11500 "20 40 80" "$T_DS2" "$FALTA_2"
+        bo 7 10000 "20 40 80" "$T_DS7" "$FALTA_7"
+    else
+        case "${2:-}" in
+        1)  # 3×3×10 + 3×3×10 + 2×3×20 + 2×3×14 + 6×3×5 = 474 hebras (con MOEA-CKF, 7×3×5: 489)
+            bo 1 9900  "20 40 80" "$T_DS1" "$FALTA_1"
+            bo 2 11500 "20 40 80" "$T_DS2" "$FALTA_2"
+            bo 3 13900 "20 40 80" 20 "$FALTA_3"
+            bo 4 28300 "20 40 80" 14 "$FALTA_4"
+            bo 7 10000 "20 40 80" "$T_DS7" "$FALTA_7"
+            ;;
+        2)  # ds8, con 20 y 40 ocultas: 7×2×30 = 420 hebras. Con MOEA-CKF (INCLUIR_CKF=1) va aparte, con 4 trials
+            # en paralelo (su SVD es serial y es lo más lento), y los demás bajan a 20 hebras (440 en total).
+            if [[ "$INCLUIR_CKF" == 1 ]]; then
+                bo 8 30000 "20 40" 20 "${FALTA_8/MOEACKF /}" 1 "$BO_DIR_DS8"
+                bo 8 30000 "20 40" 20 "MOEACKF" 4 "$BO_DIR_DS8"
+            else
+                bo 8 30000 "20 40" 30 "$FALTA_8" 1 "$BO_DIR_DS8"
+            fi
+            ;;
+        *)  echo "con ALCANCE=completo: $0 busqueda 1|2" >&2; exit 1 ;;
+        esac
+    fi
+    wait
+    ;;
+tablas)
+    cmd=("$VENV" extract_best_params.py "$BO_DIR" --out params_table.sh)
+    echo "+ ${cmd[*]}"; if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}" | tail -3; fi
+    if [[ -n "$FALTA_8" ]]; then
+        cmd=("$VENV" extract_best_params.py "$BO_DIR_DS8" --out params_table_ds8.sh)
+        echo "+ ${cmd[*]}"; if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}" | tail -3; fi
+    fi
+    ;;
+finales)
+    # De mayor a menor costo. ds8 usa su propia tabla de parámetros.
+    for ds in 3 4 8 1 2 7; do
+        v=FALTA_$ds; t=$PWD/params_table.sh; [[ "$ds" == 8 ]] && t=$PWD/params_table_ds8.sh
+        fin "$ds" "${!v}" "$t"
+    done
+    echo "Para ordenarlas: python3 tools/organizar_resultados.py --agregar $FIN_DIR/<carpeta> ... (una por dataset)."
+    if [[ -n "$FALTA_8" ]]; then echo "Las de S-ECSO en ds8 reemplazan a las anteriores: usa --destino normal_results_ds8 para no pisarlas."; fi
+    ;;
+*)
+    sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+    exit 1
+    ;;
+esac

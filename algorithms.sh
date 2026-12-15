@@ -13,14 +13,14 @@
 #   (ds7-ds13 se generan con tools/convert_datasets.py)
 
 declare -A ALGO_DATASETS=(
-    [MOEACKF]="1 2 3 4 5 6"
-    [SNSGAII]="1 2 3 4 5 6"
-    [TSSPARSEEA]="1 2 3 4"
-    [PMMOEA]="1 2 3 4"
-    [DKCA]="1 2 3"        # sin ds4 (Sonar)
-    [SECSO]="3 4 7 8"     # los de su paper: German, Sonar, ecoli, libras
-    [SLMEA]="9 10 11"     # los de su paper: colon, madelon, BASEHOCK
-    [SPARSEEA2]="4 12 13" # los de su paper: Sonar, Hill Valley, LSVT
+    [MOEACKF]="1 2 3 4 5 6 7 8"
+    [SNSGAII]="1 2 3 4 5 6 7 8"
+    [TSSPARSEEA]="1 2 3 4 7 8"
+    [PMMOEA]="1 2 3 4 7 8"
+    [DKCA]="1 2 3 7 8"            # sin ds4 (Sonar), decisión del usuario
+    [SECSO]="1 2 3 4 7 8"         # los de su paper: German, Sonar, ecoli, libras (+ ds1, ds2 para completar)
+    [SLMEA]="1 2 3 4 7 8 9 10 11" # los de su paper: colon, madelon, BASEHOCK (+ ds1-4, 7, 8 para completar)
+    [SPARSEEA2]="1 2 3 4 7 8 12 13" # los de su paper: Sonar, Hill Valley, LSVT (+ ds1-3, 7, 8 para completar)
 )
 
 # algo_supports <ALGO> <dataset>: éxito si el algoritmo está habilitado para ese dataset.

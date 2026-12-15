@@ -66,8 +66,6 @@ MAXFE_SECSO_3=40000
 MAXFE_SECSO_4=40000
 MAXFE_SECSO_5=5000
 MAXFE_SECSO_6=5000
-MAXFE_SECSO_7=10000
-MAXFE_SECSO_8=10000
 
 MAXFE_SLMEA_1=20000
 MAXFE_SLMEA_2=20000
@@ -103,6 +101,26 @@ MAXFE_SPARSEEA2_6=5000
 # aplicada a SparseEA2 (D=4120 y 12520); se mantienen ~30 generaciones tras las sondas.
 MAXFE_SPARSEEA2_12=23700
 MAXFE_SPARSEEA2_13=65700
+# ds7 (ecoli) y ds8 (libras) para todos los algoritmos. ds8 usa 30000 con 20 y 40 ocultas: con 80,
+# D=8480 y las sondas de una variable (5·D, DKCA 6·D) agotan cualquier presupuesto razonable; con 40,
+# D=4240 -> 5·D=21200 y 6·D=25440, que caben en 30000. Los 10000 anteriores de S-ECSO no alcanzan.
+MAXFE_MOEACKF_7=10000
+MAXFE_MOEACKF_8=30000
+MAXFE_SNSGAII_7=10000
+MAXFE_SNSGAII_8=30000
+MAXFE_PMMOEA_7=10000
+MAXFE_PMMOEA_8=30000
+MAXFE_SECSO_7=10000
+MAXFE_SECSO_8=30000
+MAXFE_SLMEA_7=10000
+MAXFE_SLMEA_8=30000
+MAXFE_TSSPARSEEA_7=10000
+MAXFE_TSSPARSEEA_8=30000
+MAXFE_DKCA_7=10000
+MAXFE_DKCA_8=30000
+MAXFE_SPARSEEA2_7=10000
+MAXFE_SPARSEEA2_8=30000
+
 SEED=${SEED:-50}
 JOBS=${JOBS:-2}       # parallel processes — tune to number of physical cores
 # JOBS=6      # parallel processes — tune to number of physical cores

@@ -27,12 +27,15 @@ escribir esto tenía un cambio sin commit en `src/core/neuron.cpp`).
 
 | Algoritmo | Datasets | Estado |
 |---|---|---|
-| MOEACKF, SNSGAII | 1–4 (y 5, 6) | los de la tesis |
-| TSSPARSEEA, PMMOEA | 1–4 | habilitados |
-| DKCA | 1–3 | habilitado, sin ds4 (decisión del usuario) |
-| SECSO | 3, 4, 7, 8 | habilitado, los datasets de su paper |
-| SLMEA | 9, 10, 11 | habilitado, los datasets de su paper |
-| SPARSEEA2 | 4, 12, 13 | habilitado, los datasets de su paper (Sonar, Hill Valley, LSVT); sin búsqueda ni corridas finales |
+| MOEACKF, SNSGAII | 1–4 (y 5, 6, 7, 8) | los de la tesis |
+| TSSPARSEEA, PMMOEA | 1–4, 7, 8 | habilitados |
+| DKCA | 1–3, 7, 8 | habilitado, sin ds4 (decisión del usuario) |
+| SECSO | 1–4, 7, 8 | los de su paper son 3, 4, 7, 8; ds1 y ds2 para completar la matriz |
+| SLMEA | 1–4, 7, 8, 9, 10, 11 | los de su paper son 9–11; el resto para completar la matriz |
+| SPARSEEA2 | 1–4, 7, 8, 12, 13 | los de su paper son 4, 12, 13 (Sonar, Hill Valley, LSVT); el resto para completar |
+
+Hecho (búsqueda y 31 corridas): ver la matriz de "Experimentos pendientes"; lo habilitado y no hecho
+está ahí. `ds5` y `ds6` (Iris, Wine) no se usan salvo por los de la tesis, sin datos.
 
 ds7 ecoli, ds8 movement libras, ds9 colon, ds10 madelon, ds11 BASEHOCK, ds12 Hill Valley
 (versión sin ruido, archivos de entrenamiento y prueba de UCI unidos: 1212 muestras, 100
@@ -115,6 +118,19 @@ Experimentos pendientes:
   (mínimo de `f2_train_error` del frente) frente a la clase mayoritaria (colon 0,36, madelon
   0,5). Colon ya mostró **no** aprender (re-evaluado: ~0,52 en entrenamiento); madelon y
   BASEHOCK sin verificar (`reeval_ds10.txt`, `reeval_ds11.txt`, del clúster, sin traer).
+- **Completar la matriz algoritmo × dataset** con `./lanzar_faltantes.sh` (`listar`, `busqueda`,
+  `tablas`, `finales`; `DRY_RUN=1` imprime los comandos). **Alcance actual (`ALCANCE=reducido`, por
+  defecto): S-ECSO, S-NSGA-II, TS-SparseEA y PM-MOEA en ds1–4 y ds7** (ds8 aplazado; MOEA-CKF,
+  DKCA, SLMEA y SparseEA2 fuera por ahora). Faltan 5 combinaciones: S-ECSO en ds1 y ds2;
+  S-NSGA-II, TS-SparseEA y PM-MOEA en ds7. Estimado (±40 %, modelo calibrado con los tiempos del
+  clúster): búsqueda ~1 h con 420 hebras (`T_DS1`, `T_DS2`, `T_DS7` las ajustan; con 250 hebras
+  ~1,7 h) y 31 corridas ~0,5 h: ~1,5 h en total. Las finales van a `results_faltantes/`.
+  `ALCANCE=completo` (8 algoritmos en ds1–4, 7, 8; MOEA-CKF con `INCLUIR_CKF=1`) faltarían 22
+  combinaciones más repetir S-ECSO en ds8, ~11 h (~18 h con MOEA-CKF). Para ds8: **maxFE 30000 con
+  20 y 40 ocultas** (con 80, D=8480 y las sondas de una variable, 5·D=42400, agotan cualquier
+  presupuesto razonable; con 40, 5·D=21200 y 6·D=25440 caben); S-ECSO ds8 se repetiría (antes
+  10000, no comparable), con su búsqueda en `bo_results/cluster_ds8/` y `--destino
+  normal_results_ds8` al ordenar. DKCA sigue sin ds4.
 - **SparseEA2** (ds4, ds12, ds13): falta validarlo contra el original, la búsqueda (60 trials)
   y las 31 corridas. Presupuestos (regla de la tesis: 5·D con D del tamaño mayor + 100 + 3000):
   búsqueda ds4 28300 (ya usado), ds12 **44300**, ds13 **128300**; finales (40 ocultas) ya en
