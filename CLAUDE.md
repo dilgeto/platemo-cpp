@@ -336,8 +336,12 @@ los empates comparten rango y gana el primer candidato sorteado.
   misma carpeta al reanudar). Los tiempos solo se comparan entre corridas con las mismas `jobs` y
   `omp_threads` lanzadas en la misma cola; para los tiempos del paper conviene un experimento
   dedicado (configuración fija, carga constante).
-- El resultado no depende de las hebras (comprobado con S-NSGA-II en ds1 con 1, 2, 4 y 8). Falta
-  comprobarlo en MOEA-CKF (Eigen con OpenMP) en el clúster: `./tools/verificar_hebras.sh` (por
+- El resultado no depende de las hebras (comprobado con S-NSGA-II en ds1 con 1, 2, 4 y 8). En
+  MOEA-CKF (Eigen con OpenMP), en el clúster (ds1, 40 ocultas, 4000 FE, 1/4/16 hebras): HV idéntico
+  (0,680868) pero el frente difiere byte a byte; **falta ver si es solo redondeo de los pesos**
+  (hipótesis: los bloques de Eigen dependen de las hebras). Si es así, MOEA-CKF no es reproducible
+  bit a bit entre configuraciones de hebras, pero sí estadísticamente; `omp_threads` queda en
+  `results.csv`. El verificador ya distingue ambos casos: `./tools/verificar_hebras.sh` (por
   defecto MOEACKF, ds1, 40 ocultas, 4000 evaluaciones, 1/4/16 hebras; compara HV y frente byte a
   byte). La prueba en Iris solo valida la mecánica: sus matrices son demasiado chicas para que
   Eigen use varias hebras.
