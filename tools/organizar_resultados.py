@@ -2,8 +2,8 @@
 """Ordena las corridas finales de la tesis (results/2026081*) en la estructura que esperan
 los scripts compare_*.py, sin modificar ni borrar nada de results/:
 
-    results_tesis/normal_results/ds1_moeackf/{results.csv, convergence.csv, fronts/, convergence_runs/}
-    results_tesis/bootstrap_results/ds1_moeackf_bs/...
+    results_tesis/principal/ds1_moeackf/{results.csv, convergence.csv, fronts/, convergence_runs/}
+    results_tesis/extras/agosto_bootstrap/ds1_moeackf_bs/...   (las de agosto; ya no se reconstruyen: `results/` no está)
 
 La asignación carpeta -> (normal | bootstrap, algoritmo, dataset) se dedujo así: la primera tanda
 (13-ago por la mañana, más la corrida 185457 de MOEA-CKF en ds4) reproduce exactamente las
@@ -77,7 +77,7 @@ def build(src: Path, out: Path, table: dict, suffix: str):
 
 def agregar(folders, out: Path, tipo: str, min_runs: int, destino: str = None, datasets=None):
     """Copia al formato estándar las combinaciones algoritmo-dataset de cada carpeta de run_experiments.sh."""
-    base = out / (destino or ("bootstrap_results" if tipo == "bootstrap" else "normal_results"))
+    base = out / (destino or ("extras/agosto_bootstrap" if tipo == "bootstrap" else "principal"))
     suffix = "_bs" if tipo == "bootstrap" else ""
     for folder in map(Path, folders):
         if (folder / "results.csv").exists():
@@ -100,7 +100,10 @@ def agregar(folders, out: Path, tipo: str, min_runs: int, destino: str = None, d
             d.mkdir(parents=True)
             if tmp is None:
                 for name in ("results.csv", "convergence.csv"): shutil.copy2(folder / name, d / name)
-                shutil.copytree(folder / "fronts", d / "fronts"); shutil.copytree(folder / "convergence_runs", d / "convergence_runs")
+                # solo los archivos de esta combinación (la carpeta de origen puede traer varias)
+                pref = f"{algo}_ds{ds}_".upper()
+                for sub in ("fronts", "convergence_runs"):
+                    shutil.copytree(folder / sub, d / sub, ignore=lambda _dir, names: [n for n in names if not n.upper().startswith(pref)])
                 sel = pd.read_csv(d / "results.csv"); sel = sel[(sel.algo.str.lower() == algo) & (sel.dataset == ds)]
                 sel.to_csv(d / "results.csv", index=False)
             else:
@@ -114,7 +117,7 @@ if __name__ == "__main__":
     ap.add_argument("--tipo", choices=["normal", "bootstrap"], default="normal")
     ap.add_argument("--min-corridas", type=int, default=31)
     ap.add_argument("--datasets", type=int, nargs="+", help="incorporar solo estos datasets (p. ej. separar ds8)")
-    ap.add_argument("--destino", help="subcarpeta de --out donde guardar (por defecto normal_results o bootstrap_results); "
+    ap.add_argument("--destino", help="subcarpeta de --out donde guardar (por defecto principal, o extras/agosto_bootstrap con --tipo bootstrap); "
                                       "útil para repeticiones que no deben pisar las corridas originales")
     a = ap.parse_args(); src, out = Path(a.src), Path(a.out)
     if a.agregar:

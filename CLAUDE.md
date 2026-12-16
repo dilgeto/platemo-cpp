@@ -73,8 +73,12 @@ del frente de la mejor red, FE al 95 % del HV, tiempo; Friedman + Wilcoxon parea
 `snsgaii`); `compare_platform.py` también, sin probar. `plot_hv.py` dibuja HV de un par.
 `analyze_connectivity.py` reconoce todos los algoritmos, pero solo sirve con redes de 2 salidas
 (no ecoli ni libras). Ejemplo:
-`python compare_multi.py --results-dir results_tesis/comparable --algos snsgaii moeackf tssparseea pmmoea dkca secso --out comparison_6algos`.
+`python compare_multi.py --results-dir results_tesis/principal --algos snsgaii moeackf tssparseea pmmoea dkca secso --out comparison_6algos`.
 Un dataset donde un algoritmo no corrió simplemente no lo incluye.
+Comparación de los 8 algoritmos en ds1–4, 7 y 8 (16-dic): `comparison_8algos/` (`informe.md`, `friedman.csv`,
+`pares_wilcoxon_holm.csv`, figuras); `--results-dir results_tesis/principal --algos snsgaii moeackf tssparseea pmmoea dkca
+secso slmea sparseea2`. Friedman del HV significativo en los 6 datasets (p < 2e-10). Ojo: FE al 95 % en ds8 es 100 en todos
+(degenerado, da χ²=inf) y ds4 tiene 7 algoritmos (sin DKCA), así que sus rangos no se promedian con los demás sin cuidado.
 `tools/moea_overhead_bench` acepta nombres de algoritmos tras `<D> <N> <maxFE>`.
 Sobrecosto medido con D=2520 y 18000 evaluaciones (un hilo, sin simulador): SLMEA 6 s,
 S-NSGA-II 9 s, TS-SparseEA 22 s, DKCA 26 s, PM-MOEA 62 s, S-ECSO 0,7 s. MOEA-CKF es el
@@ -118,25 +122,41 @@ Experimentos pendientes:
   (mínimo de `f2_train_error` del frente) frente a la clase mayoritaria (colon 0,36, madelon
   0,5). Colon ya mostró **no** aprender (re-evaluado: ~0,52 en entrenamiento); madelon y
   BASEHOCK sin verificar (`reeval_ds10.txt`, `reeval_ds11.txt`, del clúster, sin traer).
-- **Completar la matriz algoritmo × dataset** con `./lanzar_faltantes.sh` (`listar`, `busqueda`,
-  `tablas`, `finales`; `DRY_RUN=1` imprime los comandos). **Alcance actual (`ALCANCE=reducido`, por
-  defecto): S-ECSO, S-NSGA-II, TS-SparseEA y PM-MOEA en ds1–4 y ds7** (ds8 aplazado; MOEA-CKF,
-  DKCA, SLMEA y SparseEA2 fuera por ahora). Faltan 5 combinaciones: S-ECSO en ds1 y ds2;
-  S-NSGA-II, TS-SparseEA y PM-MOEA en ds7. Estimado (±40 %, modelo calibrado con los tiempos del
-  clúster): búsqueda ~1 h con 420 hebras (`T_DS1`, `T_DS2`, `T_DS7` las ajustan; con 250 hebras
-  ~1,7 h) y 31 corridas ~0,5 h: ~1,5 h en total. Las finales van a `results_faltantes/`.
-  `ALCANCE=ds1-4`: S-ECSO en ds1 y ds2 y SparseEA2 en ds1–4 (6 combinaciones; búsqueda ~2 h con 444
-  hebras + 31 corridas ~1,5 h: ~3,5 h). La búsqueda de SparseEA2 que se detuvo se reanuda.
-  **`ALCANCE=todos`** (los 8 algoritmos, con MOEA-CKF y SLMEA, en ds1–4, 7 y 8; equivale a
-  `completo` + `INCLUIR_CKF=1`): faltan SLMEA en ds1–4 y, en ds7, S-NSGA-II, MOEA-CKF, TS-SparseEA,
-  PM-MOEA, DKCA, SparseEA2 y SLMEA; en ds8 los 8 (S-ECSO se repite). Estimado ~17 h con 450 hebras
-  (búsqueda ola 1 ~4,4 h, ola 2 ~8,3 h por el SVD serial de MOEA-CKF, finales ~3,5 h; sin MOEA-CKF
-  ~9 h). Para ds8: **maxFE 30000 con 20 y 40 ocultas** (con 80, D=8480 y las sondas de una variable,
-  5·D=42400, agotan cualquier presupuesto razonable; con 40, 5·D=21200 y 6·D=25440 caben); S-ECSO ds8
-  se repite (antes 10000, no comparable), con su búsqueda en `bo_results/cluster_ds8/` y `--destino
-  normal_results_ds8` al ordenar. DKCA sigue sin ds4.
+- **Matriz algoritmo × dataset (SNN): completa en ds1–4, 7 y 8** (60 trials y 31 corridas con semillas 50–80 en las
+  47 combinaciones habilitadas; DKCA sin ds4), ya ordenada en `results_tesis/principal/`. Búsquedas en `bo_results/cluster/`
+  (y `cluster_ds8/` para ds8: 30000 FE, 20 y 40 ocultas). Sin hacer: SLMEA ds9–11 (búsqueda lista, faltan finales),
+  SparseEA2 ds12 y ds13. `lanzar_faltantes.sh` sigue sirviendo para rehacer algo.
+- **Versión ANN de la matriz, en MATLAB con el PlatEMO original** (decisión del usuario: la línea base ANN es el código
+  original, no el port). `matlab_ann.py` (Optuna → 31 corridas) llama a `matlab -batch` sobre `matlab/`:
+  `ann_one.m` (una ejecución con el algoritmo original sobre `Sparse_NN`; HV = métrica `HV` de PlatEMO con `Problem.optimum`,
+  igual que `HV.hpp`; `rng(seed)`, a diferencia de `platemo()` que hace `rng('shuffle')`), `ann_trial.m` (un trial × una red
+  oculta; el orquestador promedia 20/40/80, ds8 20/40) y `ann_final.m` (31 corridas, semillas 50–80, 40 ocultas, reanudable;
+  deja `ds<N>_<algo>_matlab/ds<N>_<algo>_matlab.csv` con `accuracy,complexity,hv` —el formato de `MATLAB_RESULTS` que lee
+  `compare_platform.py`— más seed, tiempo y `*_front.csv`). 47 combinaciones (`algorithms.sh`; DKCA sin ds4). Mismos maxFE que la SNN
+  (búsqueda 9900/11500/13900/28300/10000/30000; finales 20000/20000/40000/40000/10000/30000).
+  `python matlab_ann.py listar|busqueda|tablas|finales` (`--jobs`, `--trial-jobs`, `--algos`, `--datasets`, `--maxfe`, `--gpu`,
+  `--dry-run`); estudios `matlab_bo_<ALGO>_ds<DS>` en `bo_results/cluster_matlab/`, finales en `results_matlab/`,
+  `MATLAB_CMD`/`MATLAB_FLAGS`/`PLATEMO_DIR` configuran la llamada.
+  **Hiperparámetros: solo los nativos del original + N.** PlatEMO fija `disC/disM/proM` dentro de los operadores y casi
+  ningún algoritmo expone parámetros: MOEA-CKF, PM-MOEA y SparseEA2 no tienen ninguno, SLMEA solo `useGPU`. Se busca `N`
+  (30–200) en todos más: S-NSGA-II `sLower`, `sGap` (`{@vssps,sLower,sUpper}`); S-ECSO `LMax`, `LMin`; TS-SparseEA `r_eva`,
+  `nGroup`; DKCA `t`, `k`. Los rangos de los nativos son elección nuestra (el original no los da). **El espacio NO es el de
+  la SNN** (allí se buscan disC, disM, proM, … y N queda en 100): la comparación SNN–ANN es entre configuraciones afinadas
+  con espacios distintos. `--no-tune-n` deja N=100 y los 4 sin parámetros nativos corren con valores por defecto.
+  **GPU:** el único código original con rama GPU es SLMEA (`useGPU`); `--gpu` lo activa. El resto (los otros 7 algoritmos y
+  `Sparse_NN`) no usa GPU. **ds7/ds8:** el `Sparse_NN` original solo trae ds1–4; `matlab/Sparse_NN_CSV.m` es una copia con los
+  datos de `data/Dataset_NN_<n>.csv` (mismo reparto que el C++; guarda de desviación cero y etiquetas 0..K−1), usada solo en ds7 y ds8.
+  **Sin probar con MATLAB:** no hay MATLAB en el portátil. Verificado: el orquestador con un `matlab` simulado y la lógica de
+  `ann_trial`/`ann_final` en Octave con un `ann_one` simulado; `ann_one.m` y `Sparse_NN_CSV.m` nunca se ejecutaron (el PlatEMO
+  original no carga en Octave). Antes de lanzar: `verificar` en MATLAB real.
+  Requiere MATLAB R2019a o superior (`-batch`), no Octave. **Primero** `python matlab_ann.py verificar [--gpu]` (`matlab/ann_selfcheck.m`: compara
+  `Sparse_NN_CSV` con `Sparse_NN` en ds1, corre los 8 algoritmos en ds1 y ds7 con presupuesto minúsculo y prueba los parámetros nativos).
+  Cada proceso MATLAB ocupa una licencia/sesión; `--jobs × --trial-jobs × nº de redes` son procesos simultáneos.
+  Los resultados no son bit a bit comparables con el C++ (RNG distinto). Además, `lanzar_faltantes.sh ann-busqueda|ann-tablas|ann`
+  (versión C++ del `SparseNN`, con el mismo espacio de operadores que la SNN, estudios `ann_bo_*`) sigue disponible como
+  alternativa o validación del port; no es la línea base elegida. Probado solo con presupuestos minúsculos.
 - **SparseEA2:** ds1–ds4 listos (búsqueda de 60 trials en `bo_results/cluster/` y 31 corridas en
-  `results_faltantes/`, aún sin ordenar en `results_tesis/`; S-ECSO ds1 y ds2 también). ds12 (4/60
+  `results_tesis/principal/`). ds12 (4/60
   trials) y ds13 (2/60) quedaron interrumpidos: se reanudan con el mismo comando; trials de ~6,4 y
   ~7,7 min con 60 hebras por proceso (mejor que el estimado). Falta validarlo contra el original.
 - **SparseEA2** (ds12, ds13): falta la búsqueda (60 trials) y las 31 corridas. Presupuestos (regla de la tesis: 5·D con D del tamaño mayor + 100 + 3000):
@@ -146,6 +166,16 @@ Experimentos pendientes:
   hebras unas 16 h. Las sondas de una variable consumen ~93 % de ese presupuesto y no informan
   en `SparseSNN` (limitación ya documentada). Lanzamiento de la búsqueda:
   `for cfg in "4 28300 17" "12 44300 60" "13 128300 60"; do read -r ds fe t <<< "$cfg"; ALGOS_LIST=SPARSEEA2 DATASETS_LIST=$ds MAXFE=$fe TRIALS=60 MODE=mixed OMP_NUM_THREADS=$t OMP_WAIT_POLICY=passive OUTDIR=$PWD/bo_results/cluster ./run_bayesian_search.sh & done; wait`
+
+- **Baseline de gradientes subrogados (idea, 16-dic; `sg/`).** Entrenar la SNN con snnTorch (LIF) y gradientes subrogados,
+  con la misma búsqueda Optuna (60 trials, HV medio de 20/40/80 ocultas, TPE semilla 42) y 31 corridas (semillas 50–80) en ds1–4, 7, 8.
+  Decisiones del usuario: neurona LIF de snnTorch (no Izhikevich), pesos **sin restringir** (con signo; ventaja de SG que se debe
+  declarar), **cómputo igualado** (maxFE pasadas adelante ≈ maxFE/(época÷adelante) épocas), dispersión por **poda por magnitud
+  iterativa** primero y **RigL/SET** después. La complejidad es el eje del frente (se barre la densidad), no un hiperparámetro a
+  optimizar; el HV se calcula con la normalización de `HV.hpp`. Comparar con Mann-Whitney (semilla nominal). Hay que portar a Python el
+  codificador de Poisson con periodo refractario y el decodificador con desempate. Fase 0 hecha: `sg/validar_hv.py` (HV de Python vs
+  `results.csv`: 1457 corridas, diferencia máx. 5e-7 = el redondeo a 6 decimales; **pasa**) y `sg/medir_tiempo.py` (sin probar: no hay
+  torch en el portátil; correr en el clúster con el `.venv`). `sg/comun.py` replica `loadData` (ds1 552/138, ds8 288/72).
 
 Análisis, figuras y texto pendientes:
 
@@ -309,14 +339,16 @@ los empates comparten rango y gana el primer candidato sorteado.
 - `bo_results/tesis_agosto/` — las 8 búsquedas de la tesis (copias; originales en
   `bo_results/2026081*`); `bo_results/cluster/` — las 26 de diciembre (7 algoritmos);
   `params_table_tesis.sh` — sus hiperparámetros ganadores.
-- `results/` — corridas finales de agosto (semillas 50–80, **no** 100–130 como decía
-  `docs/metodologia_comparacion.md`): tanda del 13-ago mañana + `185457` = normal;
-  tanda posterior = con remuestreo (~5 veces más lenta).
-- `results_tesis/normal_results` (2 originales de agosto + 4 nuevos), `normal_results_repeticion`
-  (S-NSGA-II y MOEA-CKF repetidos en diciembre con la misma configuración de lanzamiento que
-  los nuevos: tiempos comparables; reproducen la tesis), `bootstrap_results`, y `comparable/`
-  (enlaces: repetición + nuevos). Resultados: `comparison_6algos/`, `comparison_nuevos/`,
-  `comparison_tesis/`.
+- **Todo está en `results_tesis/`** (ver su `LEEME.md` y `indice.csv`, con HV mediano, tiempos y tanda de origen de cada
+  combinación): `principal/ds<N>_<algo>/` = las 47 combinaciones que se analizan (8 algoritmos × ds1–4, 7, 8; DKCA sin ds4;
+  31 corridas, semillas 50–80, 40 ocultas, de diciembre; maxFE 20000/20000/40000/40000/10000/30000); `extras/` = lo de agosto
+  de S-NSGA-II y MOEA-CKF ds1–4 (normal y bootstrap, **sin frentes**) y S-ECSO ds8 con 10000 FE (no comparable);
+  `origen/` = las tandas crudas de `run_experiments.sh` (respaldo: `results_faltantes/`, `results_nuevos/`,
+  `results_originales/`; no borrar sin otra copia). Nueva tanda: `tools/organizar_resultados.py --agregar <carpeta>`
+  (va a `principal/`; copia solo los archivos de cada combinación). El usuario solo usa las corridas de diciembre.
+  Análisis: `python compare_multi.py --results-dir results_tesis/principal ...` (ya es el valor por defecto).
+  Un error mío en un script de limpieza (ya eliminado) borró los frentes el 16-dic; se recuperaron desde el clúster.
+  Las corridas de agosto, de otra máquina, no se trajeron.
 - Los tiempos solo son comparables si se lanzaron con la misma configuración (`JOBS=90`,
   `OMP_THREADS=5`) y sin otra carga; los de agosto son de otro equipo.
 
@@ -337,10 +369,11 @@ los empates comparten rango y gana el primer candidato sorteado.
   `omp_threads` lanzadas en la misma cola; para los tiempos del paper conviene un experimento
   dedicado (configuración fija, carga constante).
 - El resultado no depende de las hebras (comprobado con S-NSGA-II en ds1 con 1, 2, 4 y 8). En
-  MOEA-CKF (Eigen con OpenMP), en el clúster (ds1, 40 ocultas, 4000 FE, 1/4/16 hebras): HV idéntico
-  (0,680868) pero el frente difiere byte a byte; **falta ver si es solo redondeo de los pesos**
-  (hipótesis: los bloques de Eigen dependen de las hebras). Si es así, MOEA-CKF no es reproducible
-  bit a bit entre configuraciones de hebras, pero sí estadísticamente; `omp_threads` queda en
+  MOEA-CKF (Eigen con OpenMP), en el clúster (ds1, 40 ocultas, 4000 FE, 1/4/16 hebras): HV y
+  objetivos idénticos (HV 0,680868); solo 1 de 5 soluciones del frente tiene pesos distintos, por
+  ~1e-10 (redondeo de Eigen según las hebras). Es decir, MOEA-CKF no es reproducible bit a bit entre
+  configuraciones de hebras, pero sí en los objetivos con 4000 FE; con presupuestos largos la
+  diferencia podría amplificarse (no medido). `omp_threads` queda en
   `results.csv`. El verificador ya distingue ambos casos: `./tools/verificar_hebras.sh` (por
   defecto MOEACKF, ds1, 40 ocultas, 4000 evaluaciones, 1/4/16 hebras; compara HV y frente byte a
   byte). La prueba en Iris solo valida la mecánica: sus matrices son demasiado chicas para que

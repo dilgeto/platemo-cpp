@@ -33,7 +33,8 @@ ALGO_LABELS = {
     "tssparseea": "TSSPARSEEA", "pmmoea": "PMMOEA", "dkca": "DKCA",
     "secso": "SECSO", "slmea": "SLMEA", "sparseea2": "SPARSEEA2",
 }
-DS_DISPLAY = {1: "Statlog Australian", 2: "Climate", 3: "Statlog German", 4: "Sonar"}
+DS_DISPLAY = {1: "Statlog Australian", 2: "Climate", 3: "Statlog German", 4: "Sonar",
+              7: "Ecoli", 8: "Movement Libras"}
 LEGIBLE_DATASETS = {1, 2, 3}  # nFeatures <= 40 -> plot_network_graph draws a full diagram
 
 HERE = Path(__file__).resolve().parent
@@ -46,16 +47,16 @@ SUMMARY_FIELDS = [
     "mean_sink_frac_pooled", "mean_source_frac_pooled",
     "pct_sol_out_disc_pooled", "pct_sol_out_disc_run_avg", "pct_run_any_out_disc",
     "pct_sparsest_sol_out_disc", "pct_best_acc_sol_out_disc",
-    "pct_out0_disc_pooled", "pct_out1_disc_pooled",
+    "pct_out0_disc_pooled", "pct_out1_disc_pooled", "mean_frac_out_disc_pooled",
     "pct_sol_out_unreachable_real_pooled", "bias_only_frac",
 ]
 
 ALL_SOLUTIONS_FIELDS = [
-    "dataset_no", "dataset_name", "algo", "run", "sol_idx", "n_sol_in_front",
+    "dataset_no", "dataset_name", "algo", "run", "sol_idx", "n_sol_in_front", "n_outputs",
     "f1_complexity", "f2_train_error", "accuracy", "is_sparsest", "is_best_acc",
     "n_hidden", "n_live", "n_dead", "n_sink", "n_source",
     "dead_frac", "sink_frac", "source_frac",
-    "out0_indeg", "out1_indeg", "out0_disc", "out1_disc", "any_out_disc", "n_out_disc",
+    "out0_indeg", "out1_indeg", "out0_disc", "out1_disc", "any_out_disc", "n_out_disc", "frac_out_disc",
     "bias_only_neurons", "bias_only_frac",
     "real_reach_out0", "real_reach_out1", "any_out_unreachable_real",
     "f1_check_err", "csv_path",
@@ -103,7 +104,9 @@ def solution_metrics(W1: np.ndarray, W2: np.ndarray, nF: int, nH: int, nO: int,
     floor sub-threshold weights to exactly 0.0 first, so its internal ">0"
     check still does the right thing.
     """
-    assert nO == 2, f"expected nOutputs==2 for all archived data, got {nO}"
+    # Works for any number of outputs (ds1-4: 2; ds7 ecoli: 8; ds8 libras: 15).
+    # out0_*/out1_* only exist for 2-output networks (None otherwise; the CSV
+    # writes them blank and the 2-output-only aggregates become NaN).
     if epsilon > 0.0:
         W1 = np.where(W1 > epsilon, W1, 0.0)
         W2 = np.where(W2 > epsilon, W2, 0.0)
@@ -112,8 +115,9 @@ def solution_metrics(W1: np.ndarray, W2: np.ndarray, nF: int, nH: int, nO: int,
     has_in_real = (W1[:, :nF] > 0).any(axis=1)   # excludes the bias-only column
     bias_only = has_in & ~has_in_real
 
-    out_indeg = (W2 > 0).sum(axis=1).astype(int)                     # (2,)
-    real_reach = ((W2 > 0) & has_in_real[None, :]).any(axis=1)        # (2,) bool
+    out_indeg = (W2 > 0).sum(axis=1).astype(int)                     # (nO,)
+    real_reach = ((W2 > 0) & has_in_real[None, :]).any(axis=1)        # (nO,) bool
+    two = nO == 2
 
     n_dead = int((status == 1).sum())
     n_sink = int((status == 2).sum())
@@ -127,16 +131,17 @@ def solution_metrics(W1: np.ndarray, W2: np.ndarray, nF: int, nH: int, nO: int,
         "dead_frac": n_dead / nH,
         "sink_frac": n_sink / nH,
         "source_frac": n_source / nH,
-        "out0_indeg": int(out_indeg[0]),
-        "out1_indeg": int(out_indeg[1]),
-        "out0_disc": bool(out_indeg[0] == 0),
-        "out1_disc": bool(out_indeg[1] == 0),
+        "out0_indeg": int(out_indeg[0]) if two else None,
+        "out1_indeg": int(out_indeg[1]) if two else None,
+        "out0_disc": bool(out_indeg[0] == 0) if two else None,
+        "out1_disc": bool(out_indeg[1] == 0) if two else None,
+        "frac_out_disc": float((out_indeg == 0).sum()) / nO,
         "any_out_disc": bool((out_indeg == 0).any()),
         "n_out_disc": int((out_indeg == 0).sum()),
         "bias_only_neurons": int(bias_only.sum()),
         "bias_only_frac": float(bias_only.sum()) / nH,
-        "real_reach_out0": bool(real_reach[0]),
-        "real_reach_out1": bool(real_reach[1]),
+        "real_reach_out0": bool(real_reach[0]) if two else None,
+        "real_reach_out1": bool(real_reach[1]) if two else None,
         "any_out_unreachable_real": bool((~real_reach).any()),
     }
 
@@ -177,11 +182,12 @@ def scan_corpus(files, epsilon: float = 0.0):
 
             rows.append({
                 "dataset_no": ds_no,
-                "dataset_name": DS_DISPLAY[ds_no],
+                "dataset_name": DS_DISPLAY.get(ds_no, f"ds{ds_no}"),
                 "algo": ALGO_LABELS[algo],
                 "run": run,
                 "sol_idx": idx,
                 "n_sol_in_front": n_sol,
+                "n_outputs": nO,
                 "f1_complexity": float(objs[idx, 0]),
                 "f2_train_error": float(objs[idx, 1]),
                 "accuracy": 1.0 - float(objs[idx, 1]),
@@ -211,6 +217,7 @@ def summarize_group(group_rows: list) -> dict:
     for r in group_rows:
         per_run[(r["dataset_no"], r["algo"], r["run"])].append(r)
     n_runs = len(per_run)
+    two_out = all(r["n_outputs"] == 2 for r in group_rows)
 
     def pooled_pct(key):
         return 100.0 * sum(1 for r in group_rows if r[key]) / n_sol
@@ -248,8 +255,9 @@ def summarize_group(group_rows: list) -> dict:
         "pct_run_any_out_disc": pct_run_any_out_disc,
         "pct_sparsest_sol_out_disc": subset_pct(lambda r: r["is_sparsest"], "any_out_disc"),
         "pct_best_acc_sol_out_disc": subset_pct(lambda r: r["is_best_acc"], "any_out_disc"),
-        "pct_out0_disc_pooled": pooled_pct("out0_disc"),
-        "pct_out1_disc_pooled": pooled_pct("out1_disc"),
+        "pct_out0_disc_pooled": pooled_pct("out0_disc") if two_out else float("nan"),
+        "pct_out1_disc_pooled": pooled_pct("out1_disc") if two_out else float("nan"),
+        "mean_frac_out_disc_pooled": pooled_mean("frac_out_disc"),
         "pct_sol_out_unreachable_real_pooled": pooled_pct("any_out_unreachable_real"),
         "bias_only_frac": pooled_mean("bias_only_frac"),
     }
@@ -263,7 +271,7 @@ def build_summary_rows(rows: list) -> list:
     summary_rows = []
     for ds_no, algo in sorted(groups.keys()):
         s = summarize_group(groups[(ds_no, algo)])
-        s["dataset_no"], s["dataset_name"], s["algo"] = ds_no, DS_DISPLAY[ds_no], algo
+        s["dataset_no"], s["dataset_name"], s["algo"] = ds_no, DS_DISPLAY.get(ds_no, f"ds{ds_no}"), algo
         summary_rows.append(s)
 
     all_summary = summarize_group(rows)
@@ -277,8 +285,8 @@ def build_summary_rows(rows: list) -> list:
 # ---------------------------------------------------------------------------
 
 def select_example_a(rows: list):
-    """Structural extreme: fewest active weights among solutions with BOTH outputs disconnected."""
-    candidates = [r for r in rows if r["out0_disc"] and r["out1_disc"]]
+    """Structural extreme: fewest active weights among solutions with ALL outputs disconnected."""
+    candidates = [r for r in rows if r["frac_out_disc"] == 1.0]
     if not candidates:
         return None
     candidates.sort(key=lambda r: (r["f1_complexity"], r["dataset_no"], r["algo"], r["run"], r["sol_idx"]))
@@ -466,7 +474,7 @@ def main():
         print(f"Ejemplo {label}: ds{row['dataset_no']} {row['algo']} run{row['run']} "
               f"sol{row['sol_idx']}/{row['n_sol_in_front']}  acc={row['accuracy']:.3f} "
               f"f1={row['f1_complexity']:.4f}  dead={row['n_dead']}/{row['n_hidden']}  "
-              f"out_indeg=[{row['out0_indeg']},{row['out1_indeg']}]  -> {out_path}")
+              f"out_disc={row['n_out_disc']}/{row['n_outputs']}  -> {out_path}")
 
     if args.epsilon == 0.0:
         print("\n[INFO] Para el chequeo de sensibilidad correr de nuevo con --epsilon 1e-6 "

@@ -8,6 +8,10 @@
 #   1 — Accuracy + 2 output neurons + Poisson encoder + classification (WTA) decoder
 #   2 — Accuracy + 2 output neurons + TTFS encoder + classification (WTA) decoder
 #
+# PROBLEM=SparseNN lanza la búsqueda de la línea base ANN: estudios `ann_bo_<ALGO>_ds<DS>`, sin
+# arquitectura ni wScale ni parámetros Poisson (solo los hiperparámetros de los operadores).
+# Usar un OUTDIR propio (p. ej. bo_results/cluster_ann).
+#
 # Dentro de cada trial, el script Python evalúa el candidato con múltiples nHidden
 # (20, 100, 200) y retorna el HV medio — los hiperparámetros elegidos son robustos
 # a distintos tamaños de red oculta.
@@ -33,6 +37,9 @@ MODE=${MODE:-mixed}       # continuous | discrete | mixed
 TIMEOUT=${TIMEOUT:-0}     # segundos máx por corrida; 0 = sin límite
 JOBS=${JOBS:-1}           # estudios en paralelo — 1 por combinación
 TRIAL_JOBS=${TRIAL_JOBS:-1}  # trials en paralelo dentro de cada estudio
+PROBLEM=${PROBLEM:-SparseSNN}   # SparseSNN | SparseNN (línea base ANN)
+case "$PROBLEM" in SparseSNN) STUDY_PREFIX=snn_bo ;; SparseNN) STUDY_PREFIX=ann_bo ;;
+    *) echo "ERROR: PROBLEM debe ser SparseSNN o SparseNN" >&2; exit 1 ;; esac
 NHIDDENS_LIST="${NHIDDENS_LIST:-20 40 80}"  # redes por trial (ds9-ds11 con SLMEA: "20")
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-3} # threads OpenMP por proceso C++: 8 estudios × 25 = 200 threads totales
 
@@ -46,11 +53,12 @@ mkdir -p "$OUTDIR"
 # ── Función por estudio ────────────────────────────────────────────────────
 run_one_study() {
     local algo=$1 ds=$2
-    local study_name="snn_bo_${algo}_ds${ds}"
+    local study_name="${STUDY_PREFIX}_${algo}_ds${ds}"
     local storage="sqlite:///${OUTDIR}/${study_name}.db"
     local logfile="${OUTDIR}/${study_name}.log"
 
     "$VENV" "$SCRIPT_DIR/bayesian_search.py" \
+        --problem   "$PROBLEM"     \
         --algo      "$algo"        \
         --dataset   "$ds"          \
         --popsize   "$POPSIZE"     \
@@ -74,7 +82,7 @@ run_one_study() {
     fi
 }
 export -f run_one_study
-export VENV SCRIPT_DIR POPSIZE MAXFE TRIALS MODE TIMEOUT OUTDIR TRIAL_JOBS NHIDDENS_LIST
+export PROBLEM STUDY_PREFIX VENV SCRIPT_DIR POPSIZE MAXFE TRIALS MODE TIMEOUT OUTDIR TRIAL_JOBS NHIDDENS_LIST
 
 # ── Lanzamiento ────────────────────────────────────────────────────────────
 STUDIES_FILE="$OUTDIR/studies_$$.txt"   # por lanzamiento: OUTDIR puede compartirse
@@ -91,7 +99,8 @@ echo "Output directory : $OUTDIR"
 echo "Studies          : $total  (combinaciones habilitadas en algorithms.sh)"
 echo "Parallel jobs    : $JOBS"
 echo "Trials per study : $TRIALS  ($TRIAL_JOBS en paralelo, MAXFE=$MAXFE, POPSIZE=$POPSIZE, mode=$MODE)"
-echo "Arquitectura     : hiperparámetro por trial (1=Acc/Poisson, 2=Acc/TTFS)"
+echo "Problema         : $PROBLEM"
+if [[ "$PROBLEM" == SparseSNN ]]; then echo "Arquitectura     : hiperparámetro por trial (1=Acc/Poisson, 2=Acc/TTFS)"; fi
 echo "nHidden por trial: $NHIDDENS_LIST (HV medio de los tamaños)"
 echo ""
 

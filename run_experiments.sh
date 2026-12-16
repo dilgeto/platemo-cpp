@@ -30,6 +30,11 @@ read -ra DATASETS <<< "${DATASETS_LIST:-1}"
 read -ra NHIDDENS <<< "${NHIDDENS_LIST:-40}"
 POPSIZE=${POPSIZE:-100}
 RUNS=${RUNS:-31}
+# PROBLEM=SparseNN lanza la versión ANN (línea base): sin parámetros de simulación SNN; los
+# hiperparámetros de los operadores salen de PARAMS_TABLE (params_table_ann.sh, de la búsqueda ANN) o,
+# si no se da, son los valores por defecto de cada algoritmo. Mismos maxFE, ocultas y semillas que la SNN.
+PROBLEM=${PROBLEM:-SparseSNN}
+case "$PROBLEM" in SparseSNN|SparseNN) ;; *) echo "ERROR: PROBLEM debe ser SparseSNN o SparseNN" >&2; exit 1 ;; esac
 # Si se define, reemplaza todos los MAXFE_<ALGO>_<DS> (para pruebas cortas).
 MAXFE_OVERRIDE=${MAXFE_OVERRIDE:-}
 
@@ -246,9 +251,9 @@ run_one() {
     local maxfe="${MAXFE_OVERRIDE:-${!varname:-$MAXFE_DEFAULT}}"
 
     # Use per-combination params from params_table.sh if available; else use globals.
-    local extra_params
+    local extra_params=""
     extra_params=$(get_params "$algo" "$ds" 2>/dev/null || true)
-    if [[ -z "$extra_params" ]]; then
+    if [[ "$PROBLEM" == SparseSNN && -z "$extra_params" ]]; then
         extra_params="--disC $DISC --disM $DISM --proM $PROM --disSM $DISSM --proSM $PROSM \
                       --sLower $SLOWER --sUpper $SUPPER --wscale $WSCALE \
                       --max-rate $MAX_RATE --refractory-period $REFRAC \
@@ -262,16 +267,17 @@ run_one() {
     # reintroducir un dt distinto por algoritmo/dataset.
 
     # Spike counts para ROC/AUC (solo binario: nClasses==2, datasets 1-5)
-    local spikes_flag=""
-    [[ "$SAVE_SPIKES" == "true" ]] && spikes_flag="--spikes-out $spikes_out"
+    local spikes_flag="" sim_flags="--dt $DT --encoding-duration $ENCODING_DUR --eval-duration $EVAL_DUR"
+    [[ "$SAVE_SPIKES" == "true" && "$PROBLEM" == SparseSNN ]] && spikes_flag="--spikes-out $spikes_out"
+    [[ "$PROBLEM" == SparseNN ]] && sim_flags=""
 
     local bootstrap_flags=""
-    [[ "$BOOTSTRAP_EVAL" == "true" ]] && bootstrap_flags="--bootstrap-eval --bootstrap-n $BOOTSTRAP_N --bootstrap-size $BOOTSTRAP_SIZE --bootstrap-size-pct $BOOTSTRAP_SIZE_PCT"
+    [[ "$BOOTSTRAP_EVAL" == "true" && "$PROBLEM" == SparseSNN ]] && bootstrap_flags="--bootstrap-eval --bootstrap-n $BOOTSTRAP_N --bootstrap-size $BOOTSTRAP_SIZE --bootstrap-size-pct $BOOTSTRAP_SIZE_PCT"
 
     # shellcheck disable=SC2086  # intentional word splitting on $extra_params, $spikes_flag y $bootstrap_flags
     OMP_NUM_THREADS=$OMP_THREADS "$BIN" \
         --algo     "$algo"     \
-        --problem  SparseSNN   \
+        --problem  "$PROBLEM"  \
         --dataset  "$ds"       \
         --nhidden  "$nh"       \
         --popsize  "$POPSIZE"  \
@@ -280,7 +286,7 @@ run_one() {
         --seed     "$seed"     \
         --datapath "$DATAPATH" \
         $extra_params          \
-        --dt "$DT" --encoding-duration "$ENCODING_DUR" --eval-duration "$EVAL_DUR" \
+        $sim_flags             \
         --csv-out  "$out"      \
         --conv-out "$conv_out" \
         --out      "$front_out" \
@@ -291,7 +297,7 @@ export -f run_one get_params
 export BIN DATAPATH TMPDIR POPSIZE MAXFE_DEFAULT WSCALE BASE_SEED=$SEED
 export "${!MAXFE_@}"    # exporta MAXFE_DEFAULT + todas las entradas MAXFE_<ALGO>_<DS>
 export DISC DISM PROM DISSM PROSM SLOWER SUPPER
-export DT ENCODING_DUR EVAL_DUR MAX_RATE REFRAC
+export DT ENCODING_DUR EVAL_DUR MAX_RATE REFRAC PROBLEM
 export BINARY_OUTPUTS FITNESS_MODE ENCODER ACCURACY_THRESHOLD SAVE_SPIKES
 export BOOTSTRAP_EVAL BOOTSTRAP_N BOOTSTRAP_SIZE BOOTSTRAP_SIZE_PCT
 export OMP_THREADS MAXFE_OVERRIDE

@@ -114,7 +114,8 @@ def run_binary(params: dict, fixed: dict, nhidden: int, seed: int, timeout: int,
     cmd += ["--proSM",  str(params["proSM"])]
     cmd += ["--sLower", str(params["sLower"])]
     cmd += ["--sUpper", str(params["sUpper"])]
-    cmd += ["--wscale", str(params["wScale"])]
+    if "wScale" in params:            # solo SNN: la ANN no escala los pesos
+        cmd += ["--wscale", str(params["wScale"])]
 
     # dt/encoding-duration/eval-duration vienen de `fixed` (ya volcados arriba
     # por el loop genérico) — son constantes de simulación, no hiperparámetros.
@@ -176,22 +177,29 @@ def run_binary_multi_nhidden(
 
 
 def build_objective(fixed: dict, nhiddens: list, timeout: int,
-                    maxfe: int, mode: str = "continuous"):
+                    maxfe: int, mode: str = "continuous", ann: bool = False):
     def objective(trial):
         params = {}
 
-        # Architecture is a hyperparameter: selects encoder, decoder and output config.
-        arch_id  = trial.suggest_categorical("architecture", list(ARCHITECTURES.keys()))
-        arch     = ARCHITECTURES[arch_id]
-        use_poisson = (arch["encoder"] == "poisson")
+        if ann:
+            # SparseNN (línea base): sin arquitectura de codificación, sin wScale y sin
+            # parámetros Poisson; solo los hiperparámetros de los operadores evolutivos
+            # (el mismo espacio que la SNN en modo "mixed").
+            use_poisson = False
+            trial_fixed = dict(fixed)
+        else:
+            # Architecture is a hyperparameter: selects encoder, decoder and output config.
+            arch_id  = trial.suggest_categorical("architecture", list(ARCHITECTURES.keys()))
+            arch     = ARCHITECTURES[arch_id]
+            use_poisson = (arch["encoder"] == "poisson")
 
-        # Merge arch-specific CLI flags into a per-trial fixed dict.
-        trial_fixed = {
-            **fixed,
-            "fitness-mode":   arch["fitness_mode"],
-            "binary-outputs": arch["binary_outputs"],
-            "encoder":        arch["encoder"],
-        }
+            # Merge arch-specific CLI flags into a per-trial fixed dict.
+            trial_fixed = {
+                **fixed,
+                "fitness-mode":   arch["fitness_mode"],
+                "binary-outputs": arch["binary_outputs"],
+                "encoder":        arch["encoder"],
+            }
 
         def cat(name):
             return trial.suggest_categorical(name, DISCRETE_GRIDS[name])
@@ -207,7 +215,8 @@ def build_objective(fixed: dict, nhiddens: list, timeout: int,
             s_lower = cat("sLower")
             s_gap = cat("sGap")
 
-            params["wScale"] = cat("wScale")
+            if not ann:
+                params["wScale"] = cat("wScale")
 
             # Poisson-only hyperparameters (not used by TTFS encoder)
             if use_poisson:
@@ -225,7 +234,8 @@ def build_objective(fixed: dict, nhiddens: list, timeout: int,
             s_lower = trial.suggest_float("sLower", 0.50, 0.95)
             s_gap   = trial.suggest_float("sGap",   0.05, 0.30)
 
-            params["wScale"] = trial.suggest_float("wScale", 1.0, 50.0, log=True)
+            if not ann:
+                params["wScale"] = trial.suggest_float("wScale", 1.0, 50.0, log=True)
 
             # Poisson-only hyperparameters
             if use_poisson:
@@ -242,7 +252,8 @@ def build_objective(fixed: dict, nhiddens: list, timeout: int,
             s_lower = trial.suggest_float("sLower", 0.30, 0.95)
             s_gap   = trial.suggest_float("sGap",   0.01, max(DISCRETE_GRIDS["sGap"]))
 
-            params["wScale"] = trial.suggest_float("wScale", 1, 20.0, log=True)
+            if not ann:
+                params["wScale"] = trial.suggest_float("wScale", 1, 20.0, log=True)
 
             # Poisson-only hyperparameters (not used by TTFS encoder)
             if use_poisson:
@@ -264,6 +275,10 @@ def main():
         description="Bayesian hyperparameter search for SparseSNN (maximizes mean HV across nhiddens)"
     )
     # Fixed MOEA settings (not tuned by BO) — architecture is a trial hyperparameter
+    parser.add_argument("--problem", choices=["SparseSNN", "SparseNN"], default="SparseSNN",
+                        help="SparseSNN (default) or SparseNN (ANN baseline: only the evolutionary-"
+                             "operator hyperparameters are searched; no architecture, wScale or "
+                             "simulation/Poisson parameters)")
     parser.add_argument("--algo",    default="SNSGAII",
                         help="Algorithm: SNSGAII, MOEACKF, PMMOEA, SECSO, SLMEA, "
                              "TSSPARSEEA, DKCA or SPARSEEA2 (default: SNSGAII)")
@@ -328,37 +343,43 @@ def main():
 
     nfeatures = infer_nfeatures(args.dataset, args.datapath)
 
+    ann = args.problem == "SparseNN"
     fixed = {
-        "problem":  "SparseSNN",
+        "problem":  args.problem,
         "algo":     args.algo,
         "dataset":  args.dataset,
         "popsize":  args.popsize,
         "runs":     1,
         "datapath": args.datapath,
+    }
+    if not ann:
         # Simulation constants — fixed by CLI, NOT part of the search space
         # (dt is the ODE solver's integration step, not a network hyperparameter;
         # see methodological discussion — must not be co-optimized with fitness).
-        "dt":                 args.dt,
-        "encoding-duration":  args.encoding_duration,
-        "eval-duration":      args.eval_duration,
-    }
+        fixed.update({
+            "dt":                 args.dt,
+            "encoding-duration":  args.encoding_duration,
+            "eval-duration":      args.eval_duration,
+        })
     # fitness-mode, binary-outputs and encoder are selected per-trial (architecture hyperparameter)
 
     print("=" * 60)
-    print("Bayesian Hyperparameter Search — SparseSNN")
+    print(f"Bayesian Hyperparameter Search — {args.problem}")
     print("=" * 60)
     print(f"  Algorithm    : {args.algo}")
     print(f"  Dataset      : {args.dataset}  ({nfeatures} features)")
-    print(f"  Architecture : hyperparameter (1=Acc/Poisson, 2=Acc/TTFS)")
+    print("  Architecture : n.a. (ANN)" if ann else
+          "  Architecture : hyperparameter (1=Acc/Poisson, 2=Acc/TTFS)")
     print(f"  nHidden eval : {args.nhiddens}")
     print(f"  PopSize      : {args.popsize}")
     print(f"  MaxFE        : {args.maxfe}")
     print(f"  BO trials    : {args.trials}")
     print(f"  Mode         : {args.mode}")
     print(f"  Storage      : {args.storage}")
-    print(f"  dt (fixed)               : {args.dt} ms  [NOT searched]")
-    print(f"  encoding-duration (fixed): {args.encoding_duration} ms  [NOT searched]")
-    print(f"  eval-duration (fixed)    : {args.eval_duration} ms  [NOT searched]")
+    if not ann:
+        print(f"  dt (fixed)               : {args.dt} ms  [NOT searched]")
+        print(f"  encoding-duration (fixed): {args.encoding_duration} ms  [NOT searched]")
+        print(f"  eval-duration (fixed)    : {args.eval_duration} ms  [NOT searched]")
     print("=" * 60)
 
     import optuna
@@ -381,6 +402,8 @@ def main():
                                                constant_liar=args.jobs > 1)
     # A resumed study must keep the budget and network sizes it was started with.
     settings = {"maxfe": args.maxfe, "nhiddens": args.nhiddens}
+    if ann:   # un estudio ANN no se puede reanudar como SNN ni al revés
+        settings["problem"] = args.problem
     for key, value in settings.items():
         if not previous:
             study.set_user_attr(key, value)
@@ -392,7 +415,7 @@ def main():
         print(f"Resuming: {n_done} trials completed, {n_left} to go")
 
     objective = build_objective(fixed, args.nhiddens, args.timeout,
-                               args.maxfe, args.mode)
+                               args.maxfe, args.mode, ann)
 
     study.optimize(objective, n_trials=n_left, n_jobs=args.jobs,
                    catch=(RunFailed,), show_progress_bar=True)
@@ -413,16 +436,38 @@ def main():
     for k, v in bt.params.items():
         print(f"    {k:25s} = {v}")
 
+    repr_nhidden = args.nhiddens[len(args.nhiddens) // 2]  # middle value
+    sL = bt.params.get("sLower", 0.75)
+    sG = bt.params.get("sGap", 0.25)
+    if ann:
+        print(f"\nTo reproduce the best run (nhidden={repr_nhidden}, SparseNN):")
+        cmd_parts = [
+            "./build/platemo_cpp",
+            "--problem SparseNN",
+            f"--algo {args.algo}",
+            f"--dataset {args.dataset}",
+            f"--nhidden {repr_nhidden}",
+            f"--popsize {args.popsize}",
+            f"--maxfe {args.maxfe}",
+            f"--disC {bt.params.get('disC', 20):.4f}",
+            f"--disM {bt.params.get('disM', 20):.4f}",
+            f"--proM {bt.params.get('proM', 1):.4f}",
+            f"--disSM {bt.params.get('disSM', 20):.4f}",
+            f"--proSM {bt.params.get('proSM', 1):.4f}",
+            f"--sLower {sL:.4f}",
+            f"--sUpper {min(sL + sG, 1.0):.4f}",
+            f"--datapath {args.datapath}",
+        ]
+        print("  " + " \\\n    ".join(cmd_parts))
+        return
+
     print(f"\n  Fixed simulation params (not searched): dt={args.dt} ms, "
           f"encoding-duration={args.encoding_duration} ms, "
           f"eval-duration={args.eval_duration} ms")
 
     # Reproduce command for one representative nhidden
     best_arch = ARCHITECTURES[bt.params.get("architecture", 1)]
-    repr_nhidden = args.nhiddens[len(args.nhiddens) // 2]  # middle value
     print(f"\nTo reproduce the best run (nhidden={repr_nhidden}, arch={best_arch['label']}):")
-    sL = bt.params.get("sLower", 0.75)
-    sG = bt.params.get("sGap", 0.25)
     cmd_parts = [
         f"./build/platemo_cpp",
         f"--problem SparseSNN",

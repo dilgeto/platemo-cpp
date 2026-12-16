@@ -11,7 +11,7 @@ Por dataset (nunca se mezclan datasets en una misma prueba), con las corridas pa
 
 Uso:
     python compare_multi.py --algos tssparseea pmmoea dkca secso --out comparison_nuevos
-    python compare_multi.py --results-dir results_tesis/normal_results --algos snsgaii moeackf tssparseea
+    python compare_multi.py --results-dir results_tesis/principal --algos snsgaii moeackf tssparseea
 
 Un dataset donde un algoritmo no corrió simplemente no lo incluye; con un solo algoritmo se
 reporta solo la descripción. El tiempo solo es comparable si todas las corridas se lanzaron con la
@@ -231,7 +231,7 @@ def fig_convergence(results_dir: Path, ds: int, algos: list[str], out: Path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--results-dir", type=Path, default=Path("results_tesis/normal_results"))
+    ap.add_argument("--results-dir", type=Path, default=Path("results_tesis/principal"))
     ap.add_argument("--algos", nargs="+", required=True, help="claves en minúsculas: " + ", ".join(NAMES))
     ap.add_argument("--out", type=Path, default=Path("comparison_nuevos"))
     ap.add_argument("--alpha", type=float, default=0.05)

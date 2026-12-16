@@ -3,8 +3,8 @@
 pareadas por semilla unidas por líneas finas, y la significancia del Wilcoxon pareado.
 
 Uso:
-    python plot_hv.py                                  # results_tesis/normal_results
-    python plot_hv.py --results-dir results_tesis/bootstrap_results --suffix _bs --out comparison_tesis/hv/hv_bootstrap.png
+    python plot_hv.py                                  # results_tesis/principal
+    python plot_hv.py --results-dir results_tesis/extras/agosto_bootstrap --suffix _bs --out comparison_tesis/hv/hv_bootstrap.png
     python plot_hv.py --algo-a tssparseea --algo-b snsgaii
 """
 import argparse
@@ -25,7 +25,7 @@ COLORS = ["#4C72B0", "#DD8452"]
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--results-dir", type=Path, default=Path("results_tesis/normal_results"))
+    ap.add_argument("--results-dir", type=Path, default=Path("results_tesis/principal"))
     ap.add_argument("--suffix", default="", help='"" (normal_results) o "_bs" (bootstrap_results)')
     ap.add_argument("--out", type=Path, default=Path("comparison_tesis/hv/hv_boxplot.png"))
     ap.add_argument("--alpha", type=float, default=0.05)

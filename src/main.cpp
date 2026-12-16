@@ -534,6 +534,10 @@ int main(int argc, char* argv[]) {
                 auto& sp = static_cast<SparseSNN&>(prob);
                 nF = sp.nFeatures;
                 nO = sp.nOutputs;
+            } else {
+                auto& np = static_cast<SparseNN&>(prob);
+                nF = np.nFeatures;
+                nO = np.nOutputs;
             }
             saveParetoFront(finalPop, cfg.outFile, cfg, nF, nH, nO);
         }

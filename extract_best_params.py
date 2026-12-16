@@ -27,9 +27,9 @@ ARCHITECTURES = {
 }
 
 
-def parse_study_name(name: str):
-    """Parse 'snn_bo_<ALGO>_ds<DS>' → (algo, ds) or None."""
-    m = re.match(r"snn_bo_(\w+)_ds(\d+)$", name)
+def parse_study_name(name: str, prefix: str = "snn_bo"):
+    """Parse '<prefix>_<ALGO>_ds<DS>' → (algo, ds) or None."""
+    m = re.match(re.escape(prefix) + r"_(\w+)_ds(\d+)$", name)
     return (m.group(1), m.group(2)) if m else None
 
 
@@ -71,6 +71,22 @@ def params_to_flags(params: dict) -> str:
     return " ".join(parts)
 
 
+def params_to_flags_ann(params: dict) -> str:
+    """Flags de SparseNN: solo los hiperparámetros de los operadores (no hay arquitectura,
+    wScale ni parámetros de simulación/Poisson)."""
+    s_lower = params["sLower"]
+    s_upper = min(s_lower + params["sGap"], 1.0)
+    return " ".join([
+        f"--disC {params['disC']}",
+        f"--disM {params['disM']}",
+        f"--proM {params['proM']}",
+        f"--disSM {params['disSM']}",
+        f"--proSM {params['proSM']}",
+        f"--sLower {s_lower}",
+        f"--sUpper {s_upper:.4f}",
+    ])
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Generate params_table.sh from Optuna BO study databases"
@@ -80,7 +96,12 @@ def main():
                              "(algorithm and dataset) appears in several, the last directory wins")
     parser.add_argument("--out", default="params_table.sh",
                         help="Output bash file (default: params_table.sh)")
+    parser.add_argument("--problem", choices=["SparseSNN", "SparseNN"], default="SparseSNN",
+                        help="SparseNN lee los estudios ann_bo_* y escribe solo los flags de los "
+                             "operadores (default: SparseSNN, estudios snn_bo_*)")
     args = parser.parse_args()
+    ann = args.problem == "SparseNN"
+    prefix = "ann_bo" if ann else "snn_bo"
 
     bo_dirs = [Path(d) for d in args.bo_dirs]
     for bo_dir in bo_dirs:
@@ -105,7 +126,7 @@ def main():
 
     for db in dbs:
         study_name = db.stem
-        parsed = parse_study_name(study_name)
+        parsed = parse_study_name(study_name, prefix)
         if not parsed:
             print(f"  SKIP (unrecognised name): {study_name}", file=sys.stderr)
             continue
@@ -117,7 +138,7 @@ def main():
                 storage=f"sqlite:///{db}",
             )
             bt    = study.best_trial
-            flags = params_to_flags(bt.params)
+            flags = params_to_flags_ann(bt.params) if ann else params_to_flags(bt.params)
             entries[(algo, ds)] = (flags, bt.value)
             print(f"  OK   {study_name:<40s}  HV={bt.value:.6f}")
         except Exception as exc:

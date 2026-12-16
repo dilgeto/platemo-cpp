@@ -16,6 +16,9 @@
 #   ./lanzar_faltantes.sh busqueda    # búsqueda de todo lo que falta (con completo o todos: busqueda 1 y busqueda 2)
 #   ./lanzar_faltantes.sh tablas      # genera params_table.sh (y params_table_ds8.sh si hay ds8)
 #   ./lanzar_faltantes.sh finales     # 31 corridas de todo lo que falta, en una sola cola
+#   ./lanzar_faltantes.sh ann-busqueda # búsqueda de hiperparámetros ANN (SparseNN) de toda la matriz habilitada (47 estudios)
+#   ./lanzar_faltantes.sh ann-tablas  # genera params_table_ann.sh con los mejores trials de la búsqueda ANN
+#   ./lanzar_faltantes.sh ann         # 31 corridas ANN de toda la matriz habilitada en ds1-4, 7 y 8 (con params_table_ann.sh si existe)
 #   DRY_RUN=1 ./lanzar_faltantes.sh busqueda     # imprime los comandos sin ejecutarlos
 #
 # Hebras: cada búsqueda ocupa JOBS × (nº de tamaños de red) × OMP_NUM_THREADS; se ajustan con
@@ -29,7 +32,11 @@ INCLUIR_CKF=${INCLUIR_CKF:-0}
 VENV=${VENV:-../.venv/bin/python}
 BO_DIR=${BO_DIR:-$PWD/bo_results/cluster}
 BO_DIR_DS8=${BO_DIR_DS8:-$PWD/bo_results/cluster_ds8}   # ds8 aparte: S-ECSO ya tiene un estudio de ds8 con otro presupuesto
-FIN_DIR=${FIN_DIR:-$PWD/results_faltantes}
+FIN_DIR=${FIN_DIR:-$PWD/results_tesis/origen/results_faltantes}
+ANN_DIR=${ANN_DIR:-$PWD/results_ann}
+ANN_BO_DIR=${ANN_BO_DIR:-$PWD/bo_results/cluster_ann}   # estudios ann_bo_<ALGO>_ds<DS>
+ANN_TABLA=${ANN_TABLA:-$PWD/params_table_ann.sh}
+source ./algorithms.sh   # algo_supports: qué algoritmo está habilitado en qué dataset
 
 if [[ "$ALCANCE" == todos ]]; then ALCANCE=completo; INCLUIR_CKF=1; fi
 case "$ALCANCE" in
@@ -143,15 +150,69 @@ finales)
     echo "+ ${cmd[*]}"
     if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}"; fi
     echo "Para ordenarlas (una sola carpeta con fecha en $FIN_DIR):"
-    if [[ -n "$FALTA_8" ]]; then
-        echo "  python3 tools/organizar_resultados.py --agregar $FIN_DIR/<carpeta> --datasets 1 2 3 4 7"
-        echo "  python3 tools/organizar_resultados.py --agregar $FIN_DIR/<carpeta> --datasets 8 --destino normal_results_ds8   # no pisa S-ECSO con 10000"
-    else
-        echo "  python3 tools/organizar_resultados.py --agregar $FIN_DIR/<carpeta>"
+    echo "  python3 tools/organizar_resultados.py --agregar $FIN_DIR/<carpeta>   # a results_tesis/principal (ds8 incluido)"
+    ;;
+ann-busqueda)
+    # Búsqueda bayesiana de la línea base ANN (SparseNN), independiente de ALCANCE: mismo diseño que la SNN (60 trials,
+    # modo mixed, mismos maxFE por dataset, HV medio de 20/40/80 ocultas; ds8 con 20 y 40), pero solo con los
+    # hiperparámetros de los operadores (sin arquitectura, wScale ni parámetros Poisson). Estudios ann_bo_* en ANN_BO_DIR.
+    # La ANN no escala con hebras: OMP_NUM_THREADS=1 y el paralelismo viene de los estudios, los tamaños de red y
+    # ANN_TJ (trials en paralelo): con los valores por defecto ~400 procesos. MOEA-CKF en ds8 va aparte con más
+    # trials en paralelo (su SVD es serial y es lo más lento). ANN_DS y ANN_ALGOS acotan el alcance.
+    ANN_ALGOS=${ANN_ALGOS:-"MOEACKF SNSGAII TSSPARSEEA PMMOEA DKCA SECSO SPARSEEA2 SLMEA"}
+    ANN_TJ=${ANN_TJ:-3}
+    bo_ann() {   # bo_ann <ds> <maxFE> "<ocultas>" <trials en paralelo> "<algoritmos>"
+        local ds=$1 fe=$2 nh=$3 tj=$4 algos=$5 sel="" a
+        for a in $algos; do if algo_supports "$a" "$ds"; then sel+="$a "; fi; done
+        [[ -n "$sel" ]] || return 0
+        local cmd=(env PROBLEM=SparseNN ALGOS_LIST="${sel% }" DATASETS_LIST="$ds" MAXFE="$fe" NHIDDENS_LIST="$nh" TRIALS=60
+                   MODE=mixed JOBS="$(wc -w <<< "$sel")" TRIAL_JOBS="$tj" OMP_NUM_THREADS=1 OUTDIR="$ANN_BO_DIR" ./run_bayesian_search.sh)
+        echo "+ ds$ds: ${cmd[*]}"
+        if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}" & fi
+    }
+    for fila in "1 9900" "2 11500" "3 13900" "4 28300" "7 10000"; do
+        set -- $fila
+        if [[ " ${ANN_DS:-1 2 3 4 7 8} " == *" $1 "* ]]; then bo_ann "$1" "$2" "20 40 80" "$ANN_TJ" "$ANN_ALGOS"; fi
+    done
+    if [[ " ${ANN_DS:-1 2 3 4 7 8} " == *" 8 "* ]]; then
+        bo_ann 8 30000 "20 40" "$ANN_TJ" "${ANN_ALGOS/MOEACKF/}"
+        if [[ " $ANN_ALGOS " == *" MOEACKF "* ]]; then bo_ann 8 30000 "20 40" 6 "MOEACKF"; fi
     fi
+    wait
+    ;;
+ann-tablas)
+    cmd=("$VENV" extract_best_params.py "$ANN_BO_DIR" --problem SparseNN --out "$ANN_TABLA")
+    echo "+ ${cmd[*]}"; if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}" | tail -3; fi
+    ;;
+ann)
+    # Versión ANN (SparseNN) de la matriz algoritmo × dataset, independiente de ALCANCE. Con la tabla de la búsqueda
+    # ANN (ann-tablas → ANN_TABLA) cada combinación usa sus hiperparámetros; sin ella, los valores por defecto de cada
+    # algoritmo (como PlatEMO/MATLAB). Mismos maxFE, 40 ocultas, semillas 50–80 y 31 corridas que la SNN. Una sola
+    # cola, de mayor a menor costo. ANN_DS y ANN_ALGOS acotan el alcance (por defecto: ds1-4, 7 y 8; los 8 algoritmos
+    # donde estén habilitados).
+    ANN_DS=${ANN_DS:-"3 8 4 1 2 7"}
+    ANN_ALGOS=${ANN_ALGOS:-"MOEACKF SNSGAII TSSPARSEEA PMMOEA DKCA SECSO SPARSEEA2 SLMEA"}
+    lineas=""
+    for ds in $ANN_DS; do
+        for a in $ANN_ALGOS; do
+            if algo_supports "$a" "$ds"; then lineas+="$a $ds"$'\n'; fi
+        done
+    done
+    COMBOS="$ANN_DIR/combos_$(date +%Y%m%d_%H%M%S).txt"
+    echo "Cola ANN de $(grep -c . <<< "$lineas") combinaciones, 31 corridas cada una:"; sed 's/^/  /' <<< "${lineas%$'\n'}"
+    if [[ "$DRY_RUN" != 1 ]]; then mkdir -p "$ANN_DIR"; printf '%s' "$lineas" > "$COMBOS"; fi
+    tabla_ann=""; [[ -f "$ANN_TABLA" ]] && tabla_ann="$ANN_TABLA"
+    if [[ -n "$tabla_ann" ]]; then echo "Hiperparámetros: $tabla_ann"; else echo "AVISO: sin $ANN_TABLA; se usan los valores por defecto de cada algoritmo."; fi
+    cmd=(env PROBLEM=SparseNN COMBOS_FILE="$COMBOS" NHIDDENS_LIST=40 RUNS=31 JOBS=90 OMP_THREADS=5 OMP_WAIT_POLICY=passive
+         PARAMS_TABLE="$tabla_ann" OUTDIR="$ANN_DIR" ./run_experiments.sh)
+    echo "+ ${cmd[*]}"
+    if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}"; fi
+    echo "Para ordenarlas (ds8 aparte por su maxFE, como en la SNN):"
+    echo "  python3 tools/organizar_resultados.py --agregar $ANN_DIR/<carpeta> --datasets 1 2 3 4 7 --destino ann_results"
+    echo "  python3 tools/organizar_resultados.py --agregar $ANN_DIR/<carpeta> --datasets 8 --destino ann_results_ds8"
     ;;
 *)
-    sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac

@@ -12,12 +12,15 @@ error (max accuracy) and computes two connectivity indicators on it:
     source neuron (has output, no input). These edges are active weights
     that cannot contribute to any input-to-output path.
 
-Aggregates by (dataset, algo) and by algo alone (pooling the 4 datasets).
+Aggregates by (dataset, algo) and by algo alone (pooling all datasets).
+Works with any number of outputs; pct_out0/out1 are NaN unless every run has 2
+outputs (use mean_pct_outputs_disc, the mean % of outputs with in-degree 0).
 
 Usage:
     python analyze_connectivity_best_acc.py
 """
 
+import argparse
 import csv
 from collections import defaultdict
 from pathlib import Path
@@ -45,6 +48,7 @@ def best_acc_metrics(csv_path: Path):
 
     out_indeg = (W2 > 0).sum(axis=1).astype(int)
     any_out_disc = bool((out_indeg == 0).any())
+    two = nO == 2   # out0/out1 only make sense for 2-output networks
 
     sink_mask = status == 2     # has_in & ~has_out
     source_mask = status == 3   # ~has_in & has_out
@@ -59,8 +63,10 @@ def best_acc_metrics(csv_path: Path):
     return {
         "accuracy": accuracy,
         "any_out_disc": any_out_disc,
-        "out0_disc": bool(out_indeg[0] == 0),
-        "out1_disc": bool(out_indeg[1] == 0),
+        "n_outputs": nO,
+        "frac_out_disc": float((out_indeg == 0).sum()) / nO,
+        "out0_disc": bool(out_indeg[0] == 0) if two else None,
+        "out1_disc": bool(out_indeg[1] == 0) if two else None,
         "active_edges": active_edges,
         "useless_edges": useless_edges,
         "pct_useless_conn": pct_useless,
@@ -68,13 +74,18 @@ def best_acc_metrics(csv_path: Path):
 
 
 def main():
-    files = iter_front_files(DEFAULT_RESULTS_DIR)
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_DIR)
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT_DIR)
+    args = parser.parse_args()
+    files = iter_front_files(args.results_dir)
     rows = []
     for ds_no, algo, run, csv_path in files:
         m = best_acc_metrics(csv_path)
         rows.append({
             "dataset_no": ds_no,
-            "dataset_name": DS_DISPLAY[ds_no],
+            "dataset_name": DS_DISPLAY.get(ds_no, f"ds{ds_no}"),
             "algo": ALGO_LABELS[algo],
             "run": run,
             **m,
@@ -83,13 +94,17 @@ def main():
     def summarize(group):
         n = len(group)
         pct_disc = 100.0 * sum(1 for r in group if r["any_out_disc"]) / n
-        pct_out0 = 100.0 * sum(1 for r in group if r["out0_disc"]) / n
-        pct_out1 = 100.0 * sum(1 for r in group if r["out1_disc"]) / n
+        two = all(r["n_outputs"] == 2 for r in group)
+        nan = float("nan")
+        pct_out0 = 100.0 * sum(1 for r in group if r["out0_disc"]) / n if two else nan
+        pct_out1 = 100.0 * sum(1 for r in group if r["out1_disc"]) / n if two else nan
+        mean_frac = 100.0 * sum(r["frac_out_disc"] for r in group) / n
         mean_useless = sum(r["pct_useless_conn"] for r in group) / n
         mean_acc = sum(r["accuracy"] for r in group) / n
         return {"n_runs": n, "mean_accuracy": mean_acc,
                 "pct_any_out_disc": pct_disc, "pct_out0_disc": pct_out0,
-                "pct_out1_disc": pct_out1, "mean_pct_useless_conn": mean_useless}
+                "pct_out1_disc": pct_out1, "mean_pct_useless_conn": mean_useless,
+                "mean_pct_outputs_disc": mean_frac}
 
     by_combo = defaultdict(list)
     by_algo = defaultdict(list)
@@ -97,29 +112,29 @@ def main():
         by_combo[(r["dataset_no"], r["algo"])].append(r)
         by_algo[r["algo"]].append(r)
 
-    out_dir = DEFAULT_OUT_DIR
+    out_dir = args.out
     out_dir.mkdir(parents=True, exist_ok=True)
 
     with open(out_dir / "best_acc_by_combo.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["dataset_no", "dataset_name", "algo", "n_runs", "mean_accuracy",
-                    "pct_any_out_disc", "pct_out0_disc", "pct_out1_disc", "mean_pct_useless_conn"])
+                    "pct_any_out_disc", "pct_out0_disc", "pct_out1_disc", "mean_pct_useless_conn", "mean_pct_outputs_disc"])
         for (ds_no, algo) in sorted(by_combo.keys()):
             s = summarize(by_combo[(ds_no, algo)])
             w.writerow([ds_no, DS_DISPLAY[ds_no], algo, s["n_runs"],
                         f"{s['mean_accuracy']:.6f}", f"{s['pct_any_out_disc']:.4f}",
                         f"{s['pct_out0_disc']:.4f}", f"{s['pct_out1_disc']:.4f}",
-                        f"{s['mean_pct_useless_conn']:.4f}"])
+                        f"{s['mean_pct_useless_conn']:.4f}", f"{s['mean_pct_outputs_disc']:.4f}"])
 
     with open(out_dir / "best_acc_by_algo.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["algo", "n_runs", "mean_accuracy", "pct_any_out_disc",
-                    "pct_out0_disc", "pct_out1_disc", "mean_pct_useless_conn"])
+                    "pct_out0_disc", "pct_out1_disc", "mean_pct_useless_conn", "mean_pct_outputs_disc"])
         for algo in sorted(by_algo.keys()):
             s = summarize(by_algo[algo])
             w.writerow([algo, s["n_runs"], f"{s['mean_accuracy']:.6f}",
                         f"{s['pct_any_out_disc']:.4f}", f"{s['pct_out0_disc']:.4f}",
-                        f"{s['pct_out1_disc']:.4f}", f"{s['mean_pct_useless_conn']:.4f}"])
+                        f"{s['pct_out1_disc']:.4f}", f"{s['mean_pct_useless_conn']:.4f}", f"{s['mean_pct_outputs_disc']:.4f}"])
 
     with open(out_dir / "best_acc_all_runs.csv", "w", newline="") as f:
         w = csv.writer(f)
