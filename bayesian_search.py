@@ -101,7 +101,7 @@ def run_binary(params: dict, fixed: dict, nhidden: int, seed: int, timeout: int,
     """
     cmd = [str(BINARY)]
     for k, v in fixed.items():
-        cmd += [f"--{k}", str(v)]
+        cmd += [f"--{k}"] if v is None else [f"--{k}", str(v)]
     cmd += ["--nhidden", str(nhidden)]
     cmd += ["--maxfe",   str(maxfe)]
     cmd += ["--seed",    str(seed)]
@@ -275,10 +275,17 @@ def main():
         description="Bayesian hyperparameter search for SparseSNN (maximizes mean HV across nhiddens)"
     )
     # Fixed MOEA settings (not tuned by BO) — architecture is a trial hyperparameter
-    parser.add_argument("--problem", choices=["SparseSNN", "SparseNN"], default="SparseSNN",
+    parser.add_argument("--problem", choices=["SparseSNN", "SparseNN", "SparseLIF"], default="SparseSNN",
                         help="SparseSNN (default) or SparseNN (ANN baseline: only the evolutionary-"
                              "operator hyperparameters are searched; no architecture, wScale or "
-                             "simulation/Poisson parameters)")
+                             "simulation/Poisson parameters). SparseLIF (Sparse_NN with LIF neurons) "
+                             "searches the same space as SparseNN")
+    parser.add_argument("--lif-encoder", choices=["current", "poisson", "ttfs"], default="current",
+                        help="SparseLIF: input encoding, fixed for the study (default: current)")
+    parser.add_argument("--lif-slope", type=float, default=5.0,
+                        help="SparseLIF: surrogate gradient slope, fixed (default: 5)")
+    parser.add_argument("--lif-float64", action="store_true",
+                        help="SparseLIF: double precision (default: single)")
     parser.add_argument("--algo",    default="SNSGAII",
                         help="Algorithm: SNSGAII, MOEACKF, PMMOEA, SECSO, SLMEA, "
                              "TSSPARSEEA, DKCA or SPARSEEA2 (default: SNSGAII)")
@@ -343,7 +350,8 @@ def main():
 
     nfeatures = infer_nfeatures(args.dataset, args.datapath)
 
-    ann = args.problem == "SparseNN"
+    ann = args.problem in ("SparseNN", "SparseLIF")   # solo hiperparámetros de los operadores
+    lif = args.problem == "SparseLIF"
     fixed = {
         "problem":  args.problem,
         "algo":     args.algo,
@@ -361,6 +369,10 @@ def main():
             "encoding-duration":  args.encoding_duration,
             "eval-duration":      args.eval_duration,
         })
+    if lif:
+        fixed.update({"lif-slope": args.lif_slope, "lif-encoder": args.lif_encoder})
+        if not args.lif_float64:
+            fixed["lif-float32"] = None
     # fitness-mode, binary-outputs and encoder are selected per-trial (architecture hyperparameter)
 
     print("=" * 60)
@@ -368,7 +380,7 @@ def main():
     print("=" * 60)
     print(f"  Algorithm    : {args.algo}")
     print(f"  Dataset      : {args.dataset}  ({nfeatures} features)")
-    print("  Architecture : n.a. (ANN)" if ann else
+    print(f"  Architecture : n.a. ({args.problem})" if ann else
           "  Architecture : hyperparameter (1=Acc/Poisson, 2=Acc/TTFS)")
     print(f"  nHidden eval : {args.nhiddens}")
     print(f"  PopSize      : {args.popsize}")
@@ -402,8 +414,10 @@ def main():
                                                constant_liar=args.jobs > 1)
     # A resumed study must keep the budget and network sizes it was started with.
     settings = {"maxfe": args.maxfe, "nhiddens": args.nhiddens}
-    if ann:   # un estudio ANN no se puede reanudar como SNN ni al revés
+    if ann:   # un estudio ANN o LIF no se puede reanudar como otro problema
         settings["problem"] = args.problem
+    if lif:
+        settings.update(lif_encoder=args.lif_encoder, lif_slope=args.lif_slope, lif_float64=args.lif_float64)
     for key, value in settings.items():
         if not previous:
             study.set_user_attr(key, value)
@@ -440,10 +454,10 @@ def main():
     sL = bt.params.get("sLower", 0.75)
     sG = bt.params.get("sGap", 0.25)
     if ann:
-        print(f"\nTo reproduce the best run (nhidden={repr_nhidden}, SparseNN):")
+        print(f"\nTo reproduce the best run (nhidden={repr_nhidden}, {args.problem}):")
         cmd_parts = [
             "./build/platemo_cpp",
-            "--problem SparseNN",
+            f"--problem {args.problem}",
             f"--algo {args.algo}",
             f"--dataset {args.dataset}",
             f"--nhidden {repr_nhidden}",
@@ -458,6 +472,9 @@ def main():
             f"--sUpper {min(sL + sG, 1.0):.4f}",
             f"--datapath {args.datapath}",
         ]
+        if lif:
+            cmd_parts += [f"--lif-slope {args.lif_slope}", f"--lif-encoder {args.lif_encoder}"]
+            cmd_parts += [] if args.lif_float64 else ["--lif-float32"]
         print("  " + " \\\n    ".join(cmd_parts))
         return
 

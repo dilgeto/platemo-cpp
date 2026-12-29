@@ -96,12 +96,13 @@ def main():
                              "(algorithm and dataset) appears in several, the last directory wins")
     parser.add_argument("--out", default="params_table.sh",
                         help="Output bash file (default: params_table.sh)")
-    parser.add_argument("--problem", choices=["SparseSNN", "SparseNN"], default="SparseSNN",
+    parser.add_argument("--problem", choices=["SparseSNN", "SparseNN", "SparseLIF"], default="SparseSNN",
                         help="SparseNN lee los estudios ann_bo_* y escribe solo los flags de los "
-                             "operadores (default: SparseSNN, estudios snn_bo_*)")
+                             "operadores; SparseLIF igual, con los estudios lif_bo_* "
+                             "(default: SparseSNN, estudios snn_bo_*)")
     args = parser.parse_args()
-    ann = args.problem == "SparseNN"
-    prefix = "ann_bo" if ann else "snn_bo"
+    ann = args.problem != "SparseSNN"   # solo flags de operadores
+    prefix = {"SparseSNN": "snn_bo", "SparseNN": "ann_bo", "SparseLIF": "lif_bo"}[args.problem]
 
     bo_dirs = [Path(d) for d in args.bo_dirs]
     for bo_dir in bo_dirs:

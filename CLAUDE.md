@@ -241,6 +241,31 @@ Experimentos pendientes:
   `results.csv`: 1457 corridas, diferencia máx. 5e-7 = el redondeo a 6 decimales; **pasa**) y `sg/medir_tiempo.py` (sin probar: no hay
   torch en el portátil; correr en el clúster con el `.venv`). `sg/comun.py` replica `loadData` (ds1 552/138, ds8 288/72).
 
+- **`SparseLIF` (28-dic; `lif/`, fases 1–3 hechas, falta integrar y correr).** `Sparse_NN` con neuronas LIF y el mismo
+  flujo del original (pesos [-1,1] con bias, inicialización, 1 época de gradiente por solución en `CalDec` que densifica y no
+  cuenta como evaluación; `--no-finetune` la quita). Los algoritmos siguen en C++ (`include/problems/SparseLIF.hpp`) y la red la
+  calcula snnTorch en un proceso Python (`lif/lif_worker.py`, por tubería; intérprete en `LIF_PYTHON`, hebras en `LIF_THREADS`).
+  Z = spikes/T, error cuadrático como el original, empates → primera clase. Entrada `--lif-encoder current|poisson|ttfs`
+  (current por defecto; los spikes se generan una vez por corrida). Decisiones del usuario: snnTorch (no un LIF propio en C++),
+  corriente directa intercambiable, pesos [-1,1].
+  `python3 lif/validar.py` (pasa): adelante, gradiente y objetivos = referencia de una sola red; bloque = una a una; el frente de
+  C++ se recalcula igual y no cambia con las hebras; `SparseNN` da frentes idénticos a los de antes.
+  Piloto (`lif/piloto.py` y corridas de 3000 FE, 40 ocultas, 3 semillas, `--lif-float32`, parámetros por defecto), HV mediano
+  sin gradiente → pendiente 25 / pendiente 5: ds1 S-NSGA-II 0,866 → 0,886/0,900; ds1 SLMEA 0,865 → 0,885/0,873; ds7 S-NSGA-II
+  0,610 → 0,739/0,851; ds7 SLMEA 0,761 → 0,747/0,778. ANN (sin → con): 0,867→0,891; 0,872→0,891; 0,672→0,781; 0,780→0,844.
+  En redes al azar `current` aprende más que `poisson` y `ttfs`, y `float32` da los mismos errores que `float64` en 1,6–3 veces
+  menos tiempo. Costo: 30–55 ms por evaluación (1 hebra, 6 procesos en el portátil), es decir ≥ 2500 horas-núcleo para las 47
+  combinaciones (búsqueda + finales), extrapolado desde ds1 y ds7.
+  **Fase 4 hecha** (pendiente del subrogado fijada en **5**, decisión del usuario; la columna "pendiente 5" del piloto):
+  `PROBLEM=SparseLIF` en `run_experiments.sh` y `run_bayesian_search.sh` (estudios `lif_bo_*`, mismo espacio que la ANN, `lif/entorno.sh`
+  elige `LIF_PYTHON` y fija 1 hebra), `extract_best_params.py --problem SparseLIF`, y en `lanzar_faltantes.sh`:
+  `lif-busqueda` → `lif-tablas` → `lif` / `lif-sin-grad` (el control usa la **misma** tabla que `lif`, a diferencia de `ann-sin-grad`,
+  que usa valores por defecto). `LIF_JOBS` (288), `LIF_TJ` (4), `LIF_ENCODER` (current; otra entrada usa carpetas y tabla propias,
+  con sufijo). Ordenar siempre con `--destino` (sin él, `organizar_resultados.py` pisa `principal/`, la SNN). Probada la cadena con
+  presupuestos mínimos en el portátil. Clúster: 576 hebras y > 700 GB de RAM; antes de lanzar, instalar torch, snntorch y optuna y
+  medir `LIF_MAX_ELEMS=5e6 JOBS_LIST="144 288 432 576" DATASET=3 ./lif/escalado.sh` (~0,47 GiB por corrida; las hebras de torch
+  casi no aceleran). **Falta:** el experimento y el análisis LIF contra SNN y ANN.
+
 Análisis, figuras y texto pendientes:
 
 - Regenerar las figuras de convergencia e importancia (fANOVA) de la búsqueda:

@@ -34,8 +34,17 @@ RUNS=${RUNS:-31}
 # hiperparámetros de los operadores salen de PARAMS_TABLE (params_table_ann.sh, de la búsqueda ANN) o,
 # si no se da, son los valores por defecto de cada algoritmo. Mismos maxFE, ocultas y semillas que la SNN.
 PROBLEM=${PROBLEM:-SparseSNN}
-case "$PROBLEM" in SparseSNN|SparseNN) ;; *) echo "ERROR: PROBLEM debe ser SparseSNN o SparseNN" >&2; exit 1 ;; esac
-# NO_FINETUNE=true (solo SparseNN): quita la época de backprop de cada solución (--no-finetune). Es el control
+case "$PROBLEM" in SparseSNN|SparseNN|SparseLIF) ;; *) echo "ERROR: PROBLEM debe ser SparseSNN, SparseNN o SparseLIF" >&2; exit 1 ;; esac
+# PROBLEM=SparseLIF: Sparse_NN con neuronas LIF (snnTorch, lif/). Hiperparámetros como en la ANN (PARAMS_TABLE
+# de la búsqueda lif_bo_* o valores por defecto), 1 hebra por corrida y JOBS alto (medir con lif/escalado.sh).
+LIF_ENCODER=${LIF_ENCODER:-current}   # current | poisson | ttfs
+LIF_SLOPE=${LIF_SLOPE:-5}             # pendiente del gradiente subrogado
+LIF_FLOAT32=${LIF_FLOAT32:-true}
+if [[ "$PROBLEM" == SparseLIF ]]; then
+    source "$SCRIPT_DIR/lif/entorno.sh"
+    OMP_THREADS=${OMP_THREADS:-1}
+fi
+# NO_FINETUNE=true (SparseNN y SparseLIF): quita la época de backprop de cada solución (--no-finetune). Es el control
 # "ANN sin gradiente": misma búsqueda sin gradiente que la SNN, para separar el efecto del backprop.
 NO_FINETUNE=${NO_FINETUNE:-false}
 # Si se define, reemplaza todos los MAXFE_<ALGO>_<DS> (para pruebas cortas).
@@ -215,6 +224,10 @@ fi
 # ──────────────────────────────────────────────────────────────────────────────
 
 mkdir -p "$RUN_DIR" "$TMPDIR"
+# results.csv no guarda las opciones LIF: quedan anotadas junto a la tanda.
+if [[ "$PROBLEM" == SparseLIF ]]; then
+    echo "encoder=$LIF_ENCODER slope=$LIF_SLOPE float32=$LIF_FLOAT32 no_finetune=$NO_FINETUNE params=$PARAMS_TABLE" >> "$RUN_DIR/lif_config.txt"
+fi
 if [[ -z "$RESUME_DIR" ]]; then
     rm -f "$TMPDIR"/*.csv
 else
@@ -274,6 +287,11 @@ run_one() {
     [[ "$SAVE_SPIKES" == "true" && "$PROBLEM" == SparseSNN ]] && spikes_flag="--spikes-out $spikes_out"
     [[ "$PROBLEM" == SparseNN ]] && sim_flags=""
     [[ "$PROBLEM" == SparseNN && "$NO_FINETUNE" == "true" ]] && sim_flags="--no-finetune"
+    if [[ "$PROBLEM" == SparseLIF ]]; then
+        sim_flags="--lif-encoder $LIF_ENCODER --lif-slope $LIF_SLOPE"
+        [[ "$LIF_FLOAT32" == "true" ]] && sim_flags+=" --lif-float32"
+        [[ "$NO_FINETUNE" == "true" ]] && sim_flags+=" --no-finetune"
+    fi
 
     local bootstrap_flags=""
     [[ "$BOOTSTRAP_EVAL" == "true" && "$PROBLEM" == SparseSNN ]] && bootstrap_flags="--bootstrap-eval --bootstrap-n $BOOTSTRAP_N --bootstrap-size $BOOTSTRAP_SIZE --bootstrap-size-pct $BOOTSTRAP_SIZE_PCT"
@@ -305,6 +323,7 @@ export DT ENCODING_DUR EVAL_DUR MAX_RATE REFRAC PROBLEM NO_FINETUNE
 export BINARY_OUTPUTS FITNESS_MODE ENCODER ACCURACY_THRESHOLD SAVE_SPIKES
 export BOOTSTRAP_EVAL BOOTSTRAP_N BOOTSTRAP_SIZE BOOTSTRAP_SIZE_PCT
 export OMP_THREADS MAXFE_OVERRIDE
+export LIF_ENCODER LIF_SLOPE LIF_FLOAT32
 export RUN_JOBS=$JOBS   # el binario lo anota en results.csv (columna jobs) junto con omp_threads
 
 # Lista de trabajos: solo combinaciones habilitadas en algorithms.sh.

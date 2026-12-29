@@ -4,6 +4,7 @@
 #include "core/Solution.hpp"
 #include "core/AlgoConfig.hpp"
 #include "problems/SparseNN.hpp"
+#include "problems/SparseLIF.hpp"
 #include "problems/SparseSNN.hpp"
 #include "algorithms/moeackf/MOEACKF.hpp"
 #include "algorithms/snsgaii/SNSGAII.hpp"
@@ -66,7 +67,14 @@ struct RunConfig {
 
     // Bootstrap resampling fitness evaluation
     bool   bootstrapEval    = false;
-    bool   noFineTune       = false;   // SparseNN: sin backprop en CalDec
+    bool   noFineTune       = false;   // SparseNN y SparseLIF: sin gradiente en CalDec
+    // SparseLIF
+    std::string lifEncoder = "current";
+    int    lifSteps     = 25;
+    double lifBeta      = 0.9;
+    double lifThreshold = 1.0;
+    double lifSlope     = 5.0;
+    bool   lifFloat32   = false;
     int    bootstrapN       = 50;
     int    bootstrapSize    = 50;
     double bootstrapSizePct = 0.0;
@@ -77,7 +85,7 @@ void printHelp(const char* prog) {
               << "Options:\n"
               << "  --algo      <name>             MOEACKF (default), SNSGAII, PMMOEA, SECSO,\n"
               << "                                 SLMEA, TSSPARSEEA, DKCA or SPARSEEA2\n"
-              << "  --problem   <SparseNN|SparseSNN> Problem (default: SparseNN)\n"
+              << "  --problem   <SparseNN|SparseSNN|SparseLIF> Problem (default: SparseNN)\n"
               << "  --dataset   <1-13>             Dataset number (default: 1)\n"
               << "  --nhidden   <int>              Hidden layer size (default: 20)\n"
               << "  --popsize   <int>              Population size (default: 100)\n"
@@ -119,7 +127,14 @@ void printHelp(const char* prog) {
               << "  --bootstrap-n   <int>          Number of bootstrap subsets per evaluation (default: 50)\n"
               << "  --bootstrap-size <int>         Samples per bootstrap subset, with replacement (default: 50)\n"
               << "  --bootstrap-size-pct <float>   Subset size as fraction of train set (0-1), overrides --bootstrap-size when > 0\n"
-              << "  --no-finetune                  SparseNN: skip the backprop epoch in CalDec (gradient-free search; experiment)\n"
+              << "  --no-finetune                  SparseNN/SparseLIF: skip the gradient epoch in CalDec (experiment)\n"
+              << "\nSparseLIF (Sparse_NN with LIF neurons, computed by snnTorch in lif/lif_worker.py):\n"
+              << "  --lif-encoder <current|poisson|ttfs>  Input encoding (default: current)\n"
+              << "  --lif-steps <int>              Time steps (default: 25)\n"
+              << "  --lif-beta <float>             Membrane decay (default: 0.9)\n"
+              << "  --lif-threshold <float>        Firing threshold (default: 1.0)\n"
+              << "  --lif-slope <float>            fast_sigmoid surrogate slope (default: 5)\n"
+              << "  --lif-float32                  Single precision (default: double)\n"
               << "\nProblems:\n"
               << "  SparseNN  : Multi-layer ANN with backprop fine-tuning (baseline)\n"
               << "  SparseSNN : Spiking neural network (Izhikevich) evaluated via spike decoding\n"
@@ -338,6 +353,12 @@ int main(int argc, char* argv[]) {
         }
         else if (arg == "--bootstrap-eval")               cfg.bootstrapEval = true;
         else if (arg == "--no-finetune")                  cfg.noFineTune    = true;
+        else if (arg == "--lif-encoder"   && i+1 < argc) cfg.lifEncoder   = argv[++i];
+        else if (arg == "--lif-steps"     && i+1 < argc) cfg.lifSteps     = std::stoi(argv[++i]);
+        else if (arg == "--lif-beta"      && i+1 < argc) cfg.lifBeta      = std::stod(argv[++i]);
+        else if (arg == "--lif-threshold" && i+1 < argc) cfg.lifThreshold = std::stod(argv[++i]);
+        else if (arg == "--lif-slope"     && i+1 < argc) cfg.lifSlope     = std::stod(argv[++i]);
+        else if (arg == "--lif-float32")                 cfg.lifFloat32   = true;
         else if (arg == "--bootstrap-n"    && i+1 < argc) cfg.bootstrapN    = std::stoi(argv[++i]);
         else if (arg == "--bootstrap-size" && i+1 < argc) cfg.bootstrapSize = std::stoi(argv[++i]);
         else if (arg == "--bootstrap-size-pct" && i+1 < argc) cfg.bootstrapSizePct = std::stod(argv[++i]);
@@ -396,6 +417,19 @@ int main(int argc, char* argv[]) {
             p->maxFE = cfg.maxFE;
             p->fineTune = !cfg.noFineTune;
             probPtr  = std::move(p);
+        } else if (cfg.problem == "SparseLIF") {
+            auto p = std::make_unique<SparseLIF>(cfg.dataNo, cfg.nHidden, cfg.dataPath);
+            p->N         = cfg.N;
+            p->maxFE     = cfg.maxFE;
+            p->fineTune  = !cfg.noFineTune;
+            p->encoder   = cfg.lifEncoder;
+            p->timeSteps = cfg.lifSteps;
+            p->beta      = cfg.lifBeta;
+            p->threshold = cfg.lifThreshold;
+            p->slope     = cfg.lifSlope;
+            p->float32   = cfg.lifFloat32;
+            p->simSeed   = runSeed;
+            probPtr      = std::move(p);
         } else {
             std::cerr << "Unknown problem: " << cfg.problem << "\n";
             return 1;

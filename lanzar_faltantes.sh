@@ -21,6 +21,11 @@
 #   ./lanzar_faltantes.sh ann         # 31 corridas ANN de toda la matriz habilitada en ds1-4, 7 y 8 (con params_table_ann.sh si existe)
 #   ./lanzar_faltantes.sh ann-sin-grad # control: lo mismo que `ann` pero SIN la época de backprop (--no-finetune), con los
 #                                      # parámetros por defecto de cada algoritmo; salida en results_ann_sin_gradiente/
+#   ./lanzar_faltantes.sh lif-busqueda # SparseLIF (LIF + snnTorch): búsqueda de las 47 combinaciones, estudios lif_bo_*
+#   ./lanzar_faltantes.sh lif-tablas  # genera params_table_lif.sh
+#   ./lanzar_faltantes.sh lif         # 31 corridas LIF (con params_table_lif.sh; sin ella se detiene)
+#   ./lanzar_faltantes.sh lif-sin-grad # control: LIF sin gradiente, con los MISMOS hiperparámetros que `lif`
+#     LIF_JOBS (288) corridas simultáneas, LIF_TJ (4) trials en paralelo, LIF_ENCODER (current), ANN_DS/ANN_ALGOS acotan.
 #   DRY_RUN=1 ./lanzar_faltantes.sh busqueda     # imprime los comandos sin ejecutarlos
 #
 # Hebras: cada búsqueda ocupa JOBS × (nº de tamaños de red) × OMP_NUM_THREADS; se ajustan con
@@ -38,6 +43,13 @@ FIN_DIR=${FIN_DIR:-$PWD/results_tesis/origen/results_faltantes}
 ANN_DIR=${ANN_DIR:-$PWD/results_ann}
 ANN_BO_DIR=${ANN_BO_DIR:-$PWD/bo_results/cluster_ann}   # estudios ann_bo_<ALGO>_ds<DS>
 ANN_TABLA=${ANN_TABLA:-$PWD/params_table_ann.sh}
+export LIF_ENCODER=${LIF_ENCODER:-current}
+lif_suf=""; [[ "$LIF_ENCODER" == current ]] || lif_suf="_$LIF_ENCODER"   # cada entrada en sus propias carpetas
+LIF_DIR=${LIF_DIR:-$PWD/results_lif$lif_suf}
+LIF_SG_DIR=${LIF_SG_DIR:-$PWD/results_lif_sin_gradiente$lif_suf}
+LIF_BO_DIR=${LIF_BO_DIR:-$PWD/bo_results/cluster_lif$lif_suf}
+LIF_TABLA=${LIF_TABLA:-$PWD/params_table_lif$lif_suf.sh}
+LIF_JOBS=${LIF_JOBS:-288}
 source ./algorithms.sh   # algo_supports: qué algoritmo está habilitado en qué dataset
 
 if [[ "$ALCANCE" == todos ]]; then ALCANCE=completo; INCLUIR_CKF=1; fi
@@ -154,7 +166,7 @@ finales)
     echo "Para ordenarlas (una sola carpeta con fecha en $FIN_DIR):"
     echo "  python3 tools/organizar_resultados.py --agregar $FIN_DIR/<carpeta>   # a results_tesis/principal (ds8 incluido)"
     ;;
-ann-busqueda)
+ann-busqueda|lif-busqueda)
     # Búsqueda bayesiana de la línea base ANN (SparseNN), independiente de ALCANCE: mismo diseño que la SNN (60 trials,
     # modo mixed, mismos maxFE por dataset, HV medio de 20/40/80 ocultas; ds8 con 20 y 40), pero solo con los
     # hiperparámetros de los operadores (sin arquitectura, wScale ni parámetros Poisson). Estudios ann_bo_* en ANN_BO_DIR.
@@ -162,13 +174,15 @@ ann-busqueda)
     # ANN_TJ (trials en paralelo): con los valores por defecto ~400 procesos. MOEA-CKF en ds8 va aparte con más
     # trials en paralelo (su SVD es serial y es lo más lento). ANN_DS y ANN_ALGOS acotan el alcance.
     ANN_ALGOS=${ANN_ALGOS:-"MOEACKF SNSGAII TSSPARSEEA PMMOEA DKCA SECSO SPARSEEA2 SLMEA"}
-    ANN_TJ=${ANN_TJ:-3}
+    ANN_TJ=${ANN_TJ:-3}; problema=SparseNN; bo_dir=$ANN_BO_DIR
+    # LIF: (39 estudios × 3 redes + 8 × 2 en ds8) × LIF_TJ = 532 procesos de 1 hebra con LIF_TJ=4
+    if [[ "$1" == lif-busqueda ]]; then ANN_TJ=${LIF_TJ:-4}; problema=SparseLIF; bo_dir=$LIF_BO_DIR; export LIF_MAX_ELEMS=${LIF_MAX_ELEMS:-5e6}; fi
     bo_ann() {   # bo_ann <ds> <maxFE> "<ocultas>" <trials en paralelo> "<algoritmos>"
         local ds=$1 fe=$2 nh=$3 tj=$4 algos=$5 sel="" a
         for a in $algos; do if algo_supports "$a" "$ds"; then sel+="$a "; fi; done
         [[ -n "$sel" ]] || return 0
-        local cmd=(env PROBLEM=SparseNN ALGOS_LIST="${sel% }" DATASETS_LIST="$ds" MAXFE="$fe" NHIDDENS_LIST="$nh" TRIALS=60
-                   MODE=mixed JOBS="$(wc -w <<< "$sel")" TRIAL_JOBS="$tj" OMP_NUM_THREADS=1 OUTDIR="$ANN_BO_DIR" ./run_bayesian_search.sh)
+        local cmd=(env PROBLEM="$problema" ALGOS_LIST="${sel% }" DATASETS_LIST="$ds" MAXFE="$fe" NHIDDENS_LIST="$nh" TRIALS=60
+                   MODE=mixed JOBS="$(wc -w <<< "$sel")" TRIAL_JOBS="$tj" OMP_NUM_THREADS=1 OUTDIR="$bo_dir" ./run_bayesian_search.sh)
         echo "+ ds$ds: ${cmd[*]}"
         if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}" & fi
     }
@@ -181,6 +195,37 @@ ann-busqueda)
         if [[ " $ANN_ALGOS " == *" MOEACKF "* ]]; then bo_ann 8 30000 "20 40" 6 "MOEACKF"; fi
     fi
     wait
+    ;;
+lif-tablas)
+    cmd=("$VENV" extract_best_params.py "$LIF_BO_DIR" --problem SparseLIF --out "$LIF_TABLA")
+    echo "+ ${cmd[*]}"; if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}" | tail -3; fi
+    ;;
+lif|lif-sin-grad)
+    # 31 corridas de SparseLIF en una sola cola. El control sin gradiente usa la misma tabla (busco solo con gradiente):
+    # así la única diferencia entre ambos es la época de gradiente.
+    if [[ "$1" == lif-sin-grad ]]; then NO_FINETUNE=true; dir=$LIF_SG_DIR; dest=lif_sin_gradiente$lif_suf
+    else NO_FINETUNE=false; dir=$LIF_DIR; dest=lif_results$lif_suf; fi
+    if [[ ! -f "$LIF_TABLA" && "${LIF_SIN_TABLA:-0}" != 1 && "$DRY_RUN" != 1 ]]; then
+        echo "ERROR: falta $LIF_TABLA (lif-busqueda y lif-tablas). Con LIF_SIN_TABLA=1 se usan los valores por defecto." >&2; exit 1
+    fi
+    lineas=""
+    for ds in ${ANN_DS:-3 8 4 1 2 7}; do
+        for a in ${ANN_ALGOS:-MOEACKF SNSGAII TSSPARSEEA PMMOEA DKCA SECSO SPARSEEA2 SLMEA}; do
+            if algo_supports "$a" "$ds"; then lineas+="$a $ds"$'\n'; fi
+        done
+    done
+    COMBOS="$dir/combos_$(date +%Y%m%d_%H%M%S).txt"
+    echo "Cola LIF de $(grep -c . <<< "$lineas") combinaciones, 31 corridas cada una:"; sed 's/^/  /' <<< "${lineas%$'\n'}"
+    if [[ "$DRY_RUN" != 1 ]]; then mkdir -p "$dir"; printf '%s' "$lineas" > "$COMBOS"; fi
+    tabla=""; [[ -f "$LIF_TABLA" ]] && tabla="$LIF_TABLA"
+    cmd=(env PROBLEM=SparseLIF NO_FINETUNE="$NO_FINETUNE" COMBOS_FILE="$COMBOS" NHIDDENS_LIST=40 RUNS=31 JOBS="$LIF_JOBS"
+         OMP_THREADS=1 LIF_THREADS=1 LIF_MAX_ELEMS="${LIF_MAX_ELEMS:-5e6}" OMP_WAIT_POLICY=passive
+         PARAMS_TABLE="$tabla" OUTDIR="$dir" ./run_experiments.sh)
+    echo "+ ${cmd[*]}"
+    if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}"; fi
+    echo "Para ordenarlas (con --destino: sin él irían a principal/, encima de la SNN):"
+    echo "  python3 tools/organizar_resultados.py --agregar $dir/<carpeta> --datasets 1 2 3 4 7 --destino $dest"
+    echo "  python3 tools/organizar_resultados.py --agregar $dir/<carpeta> --datasets 8 --destino ${dest}_ds8"
     ;;
 ann-tablas)
     cmd=("$VENV" extract_best_params.py "$ANN_BO_DIR" --problem SparseNN --out "$ANN_TABLA")
@@ -224,7 +269,7 @@ ann|ann-sin-grad)
     echo "  python3 tools/organizar_resultados.py --agregar $ANN_DIR/<carpeta> --datasets 8 --destino ${dest}_ds8"
     ;;
 *)
-    sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac

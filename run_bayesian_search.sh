@@ -12,6 +12,10 @@
 # arquitectura ni wScale ni parámetros Poisson (solo los hiperparámetros de los operadores).
 # Usar un OUTDIR propio (p. ej. bo_results/cluster_ann).
 #
+# PROBLEM=SparseLIF (Sparse_NN con neuronas LIF, snnTorch): estudios `lif_bo_<ALGO>_ds<DS>`, mismo espacio
+# que la ANN. LIF_ENCODER (current) y LIF_SLOPE (5) quedan fijos por estudio; un proceso usa 1 hebra, así que
+# hay JOBS × TRIAL_JOBS × (nº de tamaños de red) procesos a la vez. LIF_PYTHON: intérprete con torch y snntorch.
+#
 # Dentro de cada trial, el script Python evalúa el candidato con múltiples nHidden
 # (20, 100, 200) y retorna el HV medio — los hiperparámetros elegidos son robustos
 # a distintos tamaños de red oculta.
@@ -37,16 +41,23 @@ MODE=${MODE:-mixed}       # continuous | discrete | mixed
 TIMEOUT=${TIMEOUT:-0}     # segundos máx por corrida; 0 = sin límite
 JOBS=${JOBS:-1}           # estudios en paralelo — 1 por combinación
 TRIAL_JOBS=${TRIAL_JOBS:-1}  # trials en paralelo dentro de cada estudio
-PROBLEM=${PROBLEM:-SparseSNN}   # SparseSNN | SparseNN (línea base ANN)
+PROBLEM=${PROBLEM:-SparseSNN}   # SparseSNN | SparseNN (línea base ANN) | SparseLIF
 case "$PROBLEM" in SparseSNN) STUDY_PREFIX=snn_bo ;; SparseNN) STUDY_PREFIX=ann_bo ;;
-    *) echo "ERROR: PROBLEM debe ser SparseSNN o SparseNN" >&2; exit 1 ;; esac
+    SparseLIF) STUDY_PREFIX=lif_bo ;;
+    *) echo "ERROR: PROBLEM debe ser SparseSNN, SparseNN o SparseLIF" >&2; exit 1 ;; esac
 NHIDDENS_LIST="${NHIDDENS_LIST:-20 40 80}"  # redes por trial (ds9-ds11 con SLMEA: "20")
+[[ "$PROBLEM" == SparseLIF ]] && OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-3} # threads OpenMP por proceso C++: 8 estudios × 25 = 200 threads totales
+LIF_ENCODER=${LIF_ENCODER:-current}
+LIF_SLOPE=${LIF_SLOPE:-5}
 
 # ── Paths ──────────────────────────────────────────────────────────────────
 VENV="${VENV:-$SCRIPT_DIR/../.venv/bin/python}"
 # Para reanudar, volver a lanzar con el mismo OUTDIR: TRIALS es el total por estudio.
 OUTDIR="${OUTDIR:-$SCRIPT_DIR/bo_results/$(date +%Y%m%d_%H%M%S)}"
+if [[ "$PROBLEM" == SparseLIF ]]; then
+    source "$SCRIPT_DIR/lif/entorno.sh"
+fi
 
 mkdir -p "$OUTDIR"
 
@@ -70,6 +81,7 @@ run_one_study() {
         --storage   "$storage"     \
         --jobs      "$TRIAL_JOBS"  \
         --nhiddens  $NHIDDENS_LIST \
+        --lif-encoder "$LIF_ENCODER" --lif-slope "$LIF_SLOPE" \
         >> "$logfile" 2>&1
 
     local exit_code=$?
@@ -82,7 +94,7 @@ run_one_study() {
     fi
 }
 export -f run_one_study
-export PROBLEM STUDY_PREFIX VENV SCRIPT_DIR POPSIZE MAXFE TRIALS MODE TIMEOUT OUTDIR TRIAL_JOBS NHIDDENS_LIST
+export PROBLEM STUDY_PREFIX VENV SCRIPT_DIR POPSIZE MAXFE TRIALS MODE TIMEOUT OUTDIR TRIAL_JOBS NHIDDENS_LIST LIF_ENCODER LIF_SLOPE
 
 # ── Lanzamiento ────────────────────────────────────────────────────────────
 STUDIES_FILE="$OUTDIR/studies_$$.txt"   # por lanzamiento: OUTDIR puede compartirse
