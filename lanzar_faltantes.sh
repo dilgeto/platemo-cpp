@@ -19,6 +19,8 @@
 #   ./lanzar_faltantes.sh ann-busqueda # búsqueda de hiperparámetros ANN (SparseNN) de toda la matriz habilitada (47 estudios)
 #   ./lanzar_faltantes.sh ann-tablas  # genera params_table_ann.sh con los mejores trials de la búsqueda ANN
 #   ./lanzar_faltantes.sh ann         # 31 corridas ANN de toda la matriz habilitada en ds1-4, 7 y 8 (con params_table_ann.sh si existe)
+#   ./lanzar_faltantes.sh ann-sin-grad # control: lo mismo que `ann` pero SIN la época de backprop (--no-finetune), con los
+#                                      # parámetros por defecto de cada algoritmo; salida en results_ann_sin_gradiente/
 #   DRY_RUN=1 ./lanzar_faltantes.sh busqueda     # imprime los comandos sin ejecutarlos
 #
 # Hebras: cada búsqueda ocupa JOBS × (nº de tamaños de red) × OMP_NUM_THREADS; se ajustan con
@@ -184,7 +186,16 @@ ann-tablas)
     cmd=("$VENV" extract_best_params.py "$ANN_BO_DIR" --problem SparseNN --out "$ANN_TABLA")
     echo "+ ${cmd[*]}"; if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}" | tail -3; fi
     ;;
-ann)
+ann|ann-sin-grad)
+    # ann-sin-grad: control "ANN sin gradiente". Misma cola y presupuestos que `ann`, pero con NO_FINETUNE=true (la búsqueda
+    # evolutiva sola, como en la SNN) y sin tabla de hiperparámetros: separa el efecto del backprop de la época por solución.
+    if [[ "$1" == ann-sin-grad ]]; then
+        NO_FINETUNE=true
+        ANN_DIR=${ANN_SG_DIR:-$PWD/results_ann_sin_gradiente}
+        ANN_TABLA=""
+    else
+        NO_FINETUNE=false
+    fi
     # Versión ANN (SparseNN) de la matriz algoritmo × dataset, independiente de ALCANCE. Con la tabla de la búsqueda
     # ANN (ann-tablas → ANN_TABLA) cada combinación usa sus hiperparámetros; sin ella, los valores por defecto de cada
     # algoritmo (como PlatEMO/MATLAB). Mismos maxFE, 40 ocultas, semillas 50–80 y 31 corridas que la SNN. Una sola
@@ -202,14 +213,15 @@ ann)
     echo "Cola ANN de $(grep -c . <<< "$lineas") combinaciones, 31 corridas cada una:"; sed 's/^/  /' <<< "${lineas%$'\n'}"
     if [[ "$DRY_RUN" != 1 ]]; then mkdir -p "$ANN_DIR"; printf '%s' "$lineas" > "$COMBOS"; fi
     tabla_ann=""; [[ -f "$ANN_TABLA" ]] && tabla_ann="$ANN_TABLA"
-    if [[ -n "$tabla_ann" ]]; then echo "Hiperparámetros: $tabla_ann"; else echo "AVISO: sin $ANN_TABLA; se usan los valores por defecto de cada algoritmo."; fi
-    cmd=(env PROBLEM=SparseNN COMBOS_FILE="$COMBOS" NHIDDENS_LIST=40 RUNS=31 JOBS=90 OMP_THREADS=5 OMP_WAIT_POLICY=passive
+    if [[ -n "$tabla_ann" ]]; then echo "Hiperparámetros: $tabla_ann"; else echo "Sin tabla de hiperparámetros ($([[ "$NO_FINETUNE" == true ]] && echo "control sin gradiente" || echo "falta $ANN_TABLA")): valores por defecto de cada algoritmo."; fi
+    cmd=(env PROBLEM=SparseNN NO_FINETUNE="$NO_FINETUNE" COMBOS_FILE="$COMBOS" NHIDDENS_LIST=40 RUNS=31 JOBS=90 OMP_THREADS=5 OMP_WAIT_POLICY=passive
          PARAMS_TABLE="$tabla_ann" OUTDIR="$ANN_DIR" ./run_experiments.sh)
     echo "+ ${cmd[*]}"
     if [[ "$DRY_RUN" != 1 ]]; then "${cmd[@]}"; fi
     echo "Para ordenarlas (ds8 aparte por su maxFE, como en la SNN):"
-    echo "  python3 tools/organizar_resultados.py --agregar $ANN_DIR/<carpeta> --datasets 1 2 3 4 7 --destino ann_results"
-    echo "  python3 tools/organizar_resultados.py --agregar $ANN_DIR/<carpeta> --datasets 8 --destino ann_results_ds8"
+    dest=ann_results; [[ "$NO_FINETUNE" == true ]] && dest=ann_sin_gradiente
+    echo "  python3 tools/organizar_resultados.py --agregar $ANN_DIR/<carpeta> --datasets 1 2 3 4 7 --destino $dest"
+    echo "  python3 tools/organizar_resultados.py --agregar $ANN_DIR/<carpeta> --datasets 8 --destino ${dest}_ds8"
     ;;
 *)
     sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'

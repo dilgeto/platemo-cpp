@@ -70,7 +70,7 @@ del frente de la mejor red, FE al 95 % del HV, tiempo; Friedman + Wilcoxon parea
 Â12; figuras de HV, frente combinado, bandas de complejidad y convergencia). Los
 `compare_algorithms.py`, `compare_fronts.py`, `compare_convergence.py`, `compare_time.py` y
 `compare_bootstrap.py` comparan solo pares (`--algo-a`, `--algo-b`; por defecto `moeackf` y
-`snsgaii`); `compare_platform.py` también, sin probar. `plot_hv.py` dibuja HV de un par.
+`snsgaii`); `compare_platform.py` también, sin probar (con la ANN en MATLAB se usa `compare_ann_snn.py`, los 8 algoritmos). `plot_hv.py` dibuja HV de un par.
 `analyze_connectivity.py` reconoce todos los algoritmos, pero solo sirve con redes de 2 salidas
 (no ecoli ni libras). Ejemplo:
 `python compare_multi.py --results-dir results_tesis/principal --algos snsgaii moeackf tssparseea pmmoea dkca secso --out comparison_6algos`.
@@ -98,8 +98,17 @@ Decisiones del usuario aún abiertas:
    6000 FE: S-NSGA-II −0,04, PM-MOEA −0,01 a −0,03, MOEA-CKF −0,004 a −0,017, TS-SparseEA y
    DKCA ≤ 0,014). Opciones: (a) dejar el problema y reportar el error de **prueba**
    re-evaluado; (b) contar los empates como error (cambia el problema: repetir todos los
-   estudios y corridas). Paso previo barato: re-evaluar en prueba los frentes guardados de los
-   6 algoritmos (los `*_front.csv` traen los pesos); falta la herramienta que los lea.
+   estudios y corridas). Paso previo hecho (23-dic): `tools/reevaluar_guardado.cpp` re-evalúa los
+   `*_front.csv` guardados (3 semillas de desempate; HV guardado = `results.csv`, dif. 0) en las 47
+   combinaciones de `results_tesis/principal/`, con el codificador y los parámetros del trial cuyo
+   `wScale` coincide con el de los frentes (`comparison_reevaluacion/`: un TSV por combinación,
+   `resumen.py`). Mediana de la caída del HV al re-evaluar el entrenamiento (de prueba): ds1 −0,010
+   (−0,015), ds2 −0,007 (−0,003), ds3 −0,016 (−0,019), ds4 −0,058 (−0,089), ds7 −0,012 (−0,023), ds8
+   −0,028 (−0,046); peores casos ds3 MOEA-CKF −0,090 y ds4 PM-MOEA −0,147 / TS-SparseEA −0,136 (hasta
+   77 % de las muestras sin ganador único en la mejor red de PM-MOEA ds4). El orden de algoritmos casi
+   no cambia en ds4 y ds7 (Spearman 0,96–0,98), pero sí en ds2 y ds3 (0,2–0,3 o negativo), donde los 8
+   están a ≤ 0,02 de HV. En ds7/ds8 los ganadores TTFS dejan 3 % / 23 % de muestras sin spikes de salida
+   y 16 % / 30 % empatadas. Falta decidir (a) o (b).
 2. **Matriz algoritmo × dataset incompleta** (DKCA ds1–3, S-ECSO ds3/4/7/8, SLMEA ds9–11): no
    hay ranking global. (a) comparación central en ds1–ds4 y los datasets de cada paper como
    extensión, o (b) completar (S-ECSO ds1–2, SLMEA ds1–4).
@@ -126,6 +135,13 @@ Experimentos pendientes:
   47 combinaciones habilitadas; DKCA sin ds4), ya ordenada en `results_tesis/principal/`. Búsquedas en `bo_results/cluster/`
   (y `cluster_ds8/` para ds8: 30000 FE, 20 y 40 ocultas). Sin hacer: SLMEA ds9–11 (búsqueda lista, faltan finales),
   SparseEA2 ds12 y ds13. `lanzar_faltantes.sh` sigue sirviendo para rehacer algo.
+- **ANN en MATLAB sin Python (17-dic, `matlab/LEEME.md`).** Camino alternativo a `matlab_ann.py`, para correr directamente en un
+  equipo con MATLAB (Rocky Linux): `matlab/lanzar.sh` (un `matlab -batch` por combinación, `JOBS` a la vez) → `ann_run.m` →
+  `ann_search.m` (60 trials, **TPE propio** `ann_tpe.m`, no Optuna; log CSV por estudio, reanudable) → `ann_final.m` (31 corridas).
+  Mismo espacio, presupuestos y semillas que `matlab_ann.py` (`ann_config.m`, `ann_space.m`); salidas en `bo_results/cluster_matlab/`
+  y `results_matlab/` con el mismo formato. Paquete portable: `tools/empaquetar_matlab.sh` → `ann_matlab.tar.gz` (trae la copia de
+  PlatEMO usada, los .m y los CSV de ds7/ds8). Probado solo en Octave con un `ann_one` simulado (búsqueda, reanudación, lanzador);
+  `ann_selfcheck` ya corrió en MATLAB R2023a (Rocky, 17-dic): `Sparse_NN_CSV` = `Sparse_NN` (dif. 0) y 7 de 8 algoritmos bien; S-ECSO original se cae con N múltiplo de 3 (ECSO.m) y PM-MOEA exige N par (Operator.m): se usa N+1 en esos casos (`ann_decode.m`, `fix_n` en `matlab_ann.py`). El selfcheck repetido con esa corrección pasó completo (21-dic, "TODO OK").
 - **Versión ANN de la matriz, en MATLAB con el PlatEMO original** (decisión del usuario: la línea base ANN es el código
   original, no el port). `matlab_ann.py` (Optuna → 31 corridas) llama a `matlab -batch` sobre `matlab/`:
   `ann_one.m` (una ejecución con el algoritmo original sobre `Sparse_NN`; HV = métrica `HV` de PlatEMO con `Problem.optimum`,
@@ -155,6 +171,54 @@ Experimentos pendientes:
   Los resultados no son bit a bit comparables con el C++ (RNG distinto). Además, `lanzar_faltantes.sh ann-busqueda|ann-tablas|ann`
   (versión C++ del `SparseNN`, con el mismo espacio de operadores que la SNN, estudios `ann_bo_*`) sigue disponible como
   alternativa o validación del port; no es la línea base elegida. Probado solo con presupuestos minúsculos.
+- **ANN en MATLAB: corrida real (18–22 dic) y cosas raras por revisar.** Se ejecutó en el servidor Rocky (12 hebras, 16 GB) con
+  `matlab/lanzar.sh` (colas `JOBS` y `JOBS_HEAVY`; `matlab/estado.sh` resume el avance y `ann_search`/`ann_final` toleran fallos del
+  original). Traído al portátil: `bo_results/cluster_matlab/` (CSV y JSON por estudio), `results_matlab/` (31 corridas por
+  combinación) y `logs_matlab_servidor/`. **45 de 47 combinaciones completas** (búsqueda 60 trials + 31 corridas, 0 fallos, evals ≈ maxFE).
+  Faltan **PM-MOEA ds4** (búsqueda 40/60 al traerlo; sin finales) y **DKCA ds2** (2/60: se cayó en el trial 2; relanzar con
+  `STAGE=all ALGOS_LIST=DKCA DATASETS_LIST=2 JOBS=1 ./matlab/lanzar.sh` tras copiar `ann_search.m`/`ann_final.m` nuevos). Repetir el `rsync`
+  (es incremental) al terminar. Comparación SNN–ANN: `python compare_ann_snn.py` → `comparison_ann_snn/` (`informe.md`, `summary.csv`,
+  `ds*_ann_vs_snn.md`): las métricas de la tesis (HV, complejidad y accuracy de entrenamiento de la mejor red; Mann-Whitney, Â12 no
+  pareado, Holm por dataset × algoritmo con m=3), extendidas a los 8 algoritmos. Resultado (45 combinaciones): la ANN gana en HV en 44
+  (efecto grande en 44; única a favor de la SNN: PM-MOEA ds2); brecha enorme en ds7 y ds8 (ds8: SNN ≈ 0,24–0,29, ANN 0,44–0,68). Local no hay
+  pandas/scipy: usar un venv aparte con `numpy pandas scipy matplotlib`.
+  Figuras para publicación: `python plot_ann_snn.py [--width 7.16] [--lang es|en]` → `comparison_ann_snn/fig_diferencias.pdf/.png` (heatmap de la mediana
+  ANN − SNN por algoritmo × dataset, 3 paneles; azul = ANN mejor, rojo = SNN mejor, rayado = no significativo tras Holm) y `fig_pruebas.pdf/.png`
+  (Â12 orientado = P(ANN mejor) con estrellas de Mann-Whitney + Holm). Filas ordenadas por Â12 medio en HV.
+  **Cosas raras (anotadas para revisar cuando haga falta; no se ha decidido nada):**
+  1. *PM-MOEA ds2 colapsa:* las 31 corridas dan exactamente HV 0,9211 (mínimo = mediana), complejidad ~0,001 y accuracy 0,914: todas
+     llegan al mismo frente trivial (¿red nula + clase mayoritaria?). TS-SparseEA ds2 tiene el mismo HV mínimo. Resultado real del
+     original, pero hay que declararlo (y mirar el frente de una corrida).
+  2. *Redes densas:* la red de mejor accuracy de S-ECSO tiene complejidad 1,000 (todos los pesos) en ds2, ds3, ds4, ds7 y ds8; S-NSGA-II
+     también es muy densa en ds2 (0,85), ds7 (0,72) y ds8 (0,58). Su HV es alto pero con redes densas: relevante para un paper sobre esparcidad.
+     Mirar el frente completo y no solo la mejor red.
+  3. *Trials patológicos de PM-MOEA ds4:* trial 7 = 9,3 h y trial 20 = **66 h** (N=53 y 49); los demás, 5–40 min (la media de
+     `estado.sh` engaña). El mismo riesgo puede haber en sus 31 corridas finales (`ann_final` las corre en serie en un solo proceso):
+     medir una corrida antes de lanzar; si hace falta, repartir rangos de corridas entre procesos.
+  4. *DKCA original se cae al azar:* `DimSelection` deja 0 dimensiones (`d1 = 0`) y `SOLUTION` falla ("Index in position 2 is invalid");
+     pasa cuando ninguna sonda de una variable queda no dominada por la red nula (más probable con `t` bajo, rama `intersect`). En la
+     búsqueda el trial fallido cuenta HV = 0 y queda en `<estudio>_fallos.txt`; en las finales una corrida caída se marca `failed:true`
+     y no entra en la tabla (sin reintento: misma semilla, mismo fallo). Si ocurre, esa combinación queda con < 31 corridas válidas
+     (declararlo; rompe el equilibrio de las pruebas). Hasta ahora 0 fallos en las 45 completas.
+  5. *Comparación SNN–ANN:* espacios de búsqueda distintos, pesos de la ANN sin las restricciones de la SNN, RNG distinto, y el accuracy
+     es de **entrenamiento** (en la SNN inflado por los empates de las salidas, ver el punto 1 de la hoja de ruta). Las medianas de tiempo
+     de las corridas MATLAB no son comparables (cargas distintas) ni con las de C++.
+  6. *Detalles del original:* S-ECSO sobrepasa maxFE hasta ~1 % (el port C++ hace menos); `pdist2` de TS-SparseEA imprime avisos de la
+     métrica coseno (inocuos; los logs de TSSPARSEEA pesan decenas de MB).
+- **ANN sin gradiente (control, 28-dic; decisión del usuario: opción 1, ds7 no se modifica).** Diagnóstico de ds7 con
+  `tools/confusion_guardado.cpp` (matriz de confusión de la mejor red de cada frente guardado): 154 de 248 redes SNN predicen
+  solo 2 clases (cp e im; recall de las demás 0,00–0,08), con 5–70 pesos de 640. `SparseNN` tiene `--no-finetune` (quita la época
+  de backprop de `CalDec`, que el PlatEMO original hace por solución **sin contarla como evaluación**; por defecto sigue activa).
+  Prueba pequeña (ds7, 40 ocultas, 10000 FE, 5 semillas, parámetros por defecto): S-NSGA-II sin backprop HV 0,672 = SNN (0,673),
+  con backprop 0,824; SLMEA 0,779 (con 0,863; SNN 0,670); TS-SparseEA 0,780 (con 0,847; SNN 0,642). Es decir, el gradiente explica
+  entre la mitad y toda la brecha SNN–ANN en ds7. **Declarar en el paper** que la ANN base lleva gradiente y la SNN no.
+  Experimento completo (pendiente de correr en el clúster; una corrida tarda segundos, MOEA-CKF en ds4 > 5 min con 1 hilo):
+  `./lanzar_faltantes.sh ann-sin-grad` (47 combinaciones × 31 corridas, `NO_FINETUNE=true` en `run_experiments.sh`, sin tabla de
+  hiperparámetros, salida en `results_ann_sin_gradiente/`); ordenar con `tools/organizar_resultados.py --agregar <carpeta>
+  --datasets 1 2 3 4 7 --destino ann_sin_gradiente` y `--datasets 8 --destino ann_sin_gradiente_ds8`; analizar con
+  `python compare_ann_sin_gradiente.py` (SNN / ANN-sg / ANN-MATLAB por dataset × algoritmo, fracción de la brecha de HV debida al
+  gradiente; salida en `comparison_ann_sin_gradiente/`). **El backprop de `CalDec` no conserva la esparcidad** (medido en el port, 200 soluciones al azar, 40 ocultas, densidad antes → después: ds7 0,01→0,10, 0,05→0,37, 0,20→0,87, 0,50→1,00; ds1 0,05→0,13, 0,20→0,40; ningún peso se anula; el error de entrenamiento baja, p. ej. ds7 0,84→0,50): la complejidad de la ANN se mide tras rellenar ceros (igual en el original). S-NSGA-II (`vssps`) evalúa `CalObj` sobre los pesos *antes* del backprop pero guarda los afinados, también en el original. Probado solo con una corrida de 3000 FE. Limitación: ANN-sg usa parámetros
+  por defecto (la SNN está afinada), así que el control es conservador.
 - **SparseEA2:** ds1–ds4 listos (búsqueda de 60 trials en `bo_results/cluster/` y 31 corridas en
   `results_tesis/principal/`). ds12 (4/60
   trials) y ds13 (2/60) quedaron interrumpidos: se reanudan con el mismo comando; trials de ~6,4 y
@@ -331,6 +395,10 @@ los empates comparten rango y gana el primer candidato sorteado.
 - `tools/verificar_hebras.sh` — comprueba que HV y frente no dependen del número de hebras.
 - `tools/reevaluar_frente.cpp` — corre un algoritmo y re-evalúa su frente final con otras
   semillas y en prueba (sirve para medir el efecto de los empates).
+- `tools/reevaluar_guardado.cpp` — lo mismo pero leyendo `*_front.csv` ya guardados (sin correr el
+  algoritmo): HV guardado / re-evaluado en entrenamiento / en prueba, y de la mejor red su error de prueba
+  y la fracción de muestras sin spikes, empatadas y con ganador único. Necesita `--wscale`, `--encoder` y,
+  con Poisson, `--max-rate` y `--refractory-period` del trial de cada combinación (no están en el meta.json).
 - `compare_multi.py`, `plot_hv.py`, `extract_best_params.py` (genera `params_table.sh` desde
   los `.db`; ya usa la numeración vigente de arquitecturas 1 = Poisson, 2 = TTFS).
 

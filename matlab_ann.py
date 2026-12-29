@@ -68,9 +68,18 @@ def enabled_combos(algos, datasets):
     return out
 
 
+def fix_n(algo, n):
+    """Restricciones de N del original (se usa N+1 sin tocar PlatEMO): S-ECSO no admite N multiplo de 3
+    (ECSO.m) y PM-MOEA exige N par (Operator.m)."""
+    if (algo == "SECSO" and n % 3 == 0) or (algo == "PMMOEA" and n % 2 == 1):
+        return n + 1
+    return n
+
+
 def suggest(trial, algo, tune_n):
     """Parametros del trial: (N, dict de parametros nativos)."""
     n = trial.suggest_int("N", 30, 200, log=True) if tune_n else POPSIZE
+    n = fix_n(algo, n)
     p = {}
     if algo == "SNSGAII":
         p["sLower"] = trial.suggest_float("sLower", 0.50, 0.95)
@@ -89,7 +98,7 @@ def suggest(trial, algo, tune_n):
 
 def params_from_best(algo, best):
     """Mismo mapeo que suggest(), a partir de best_trial.params."""
-    n = int(best.get("N", POPSIZE))
+    n = fix_n(algo, int(best.get("N", POPSIZE)))
     p = {}
     if algo == "SNSGAII":
         p = {"sLower": best["sLower"], "sUpper": min(best["sLower"] + best["sGap"], 1.0)}

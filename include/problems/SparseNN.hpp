@@ -15,6 +15,7 @@ class SparseNN : public Problem {
 public:
     int dataNo  = 1;   // Dataset 1-4
     int nHidden = 20;  // Hidden layer size
+    bool fineTune = true;  // false: sin la época de backprop de CalDec (experimento: búsqueda sin gradiente)
 
     Matrix TrainIn, TrainOut, TestIn, TestOut;
     Matrix TrainLabel, TestLabel;
@@ -53,10 +54,13 @@ public:
     }
 
     // Fine-tuning: aplica 1 época de backpropagation a cada solución antes de evaluarla.
-    // Esto mejora el error de clasificación sin cambiar el patrón de esparcidad (los ceros se mantienen).
+    // Esto mejora el error de clasificación, pero NO conserva los ceros: el gradiente es denso sobre las conexiones
+    // activas y rellena pesos en cero (medido 28-dic: con densidad inicial 0,05 queda en 0,37 en ds7; 0,13 en ds1).
+    // Igual que en el PlatEMO original, CalObj cuenta los no-ceros después de este paso.
     // dec: Matrix n x D con los pesos propuestos por el algoritmo evolutivo.
     // Retorna: Matrix n x D con los pesos ajustados por gradiente.
     Matrix CalDec(const Matrix& dec) override {
+        if (!fineTune) return dec;
         int n = dec.rows();
         Matrix result = dec;
         for (int i = 0; i < n; i++) {
